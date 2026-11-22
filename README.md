@@ -37,8 +37,10 @@ flowchart LR
 - **Workspaces**: one per browser, kept in IndexedDB (editor, environment,
   activity log, chain snapshot). Without storage the app still works for the
   current tab. Share links put the workspace in the URL fragment
-  (deflate-compressed, size-capped); shared and imported workspaces carry
-  contract source and public state only and are redeployed from source.
+  (deflate-compressed, size-capped). Portable workspaces carry contract source,
+  deployment settings, and public state. Imports recompile contracts from source
+  and restore the public state recorded before each constructor. The export can
+  include earlier state and source for contracts that were later removed.
 
 ## Quick Start
 

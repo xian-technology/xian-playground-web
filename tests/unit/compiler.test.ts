@@ -20,6 +20,17 @@ describe("compiler (real @xian-tech/compiler WASM)", () => {
     expect(diagnostics[0]!.column).toBeGreaterThanOrEqual(1);
   });
 
+  it("marks the unsupported expression after a non-BMP character", () => {
+    const body = '    return ("😀", lambda: 1)';
+    const diagnostics = diagnose("con_sample", `@export\ndef sample():\n${body}\n`);
+
+    expect(diagnostics[0]).toMatchObject({
+      line: 3,
+      column: body.indexOf("lambda") + 1,
+      endColumn: body.indexOf(")") + 1,
+    });
+  });
+
   it("returns no diagnostics for a clean contract", () => {
     expect(diagnose("con_demo_token", DEFAULT_CONTRACT)).toEqual([]);
   });

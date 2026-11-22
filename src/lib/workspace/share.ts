@@ -17,7 +17,11 @@ export class ShareLinkError extends Error {}
 const DAMAGED = "This share link is damaged or incomplete. Check that you copied all of it, or ask for a new one.";
 
 export async function encodeShareFragment(doc: WorkspaceDoc): Promise<string> {
-  const bytes = await pipe(new TextEncoder().encode(JSON.stringify(doc)), new CompressionStream("deflate-raw"));
+  const json = new TextEncoder().encode(JSON.stringify(doc));
+  if (json.length > MAX_SHARE_JSON_BYTES) {
+    throw new ShareLinkError("This workspace is too large for a link. Use Export to share it as a file.");
+  }
+  const bytes = await pipe(json, new CompressionStream("deflate-raw"));
   const fragment = SHARE_PREFIX + toBase64Url(bytes);
   if (fragment.length > MAX_SHARE_FRAGMENT_CHARS) {
     throw new ShareLinkError("This workspace is too large for a link. Use Export to share it as a file.");

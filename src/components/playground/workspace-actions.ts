@@ -15,20 +15,26 @@ export async function copyShareLink(controller: PlaygroundController): Promise<v
   try {
     const fragment = await encodeShareFragment(controller.exportDoc());
     await navigator.clipboard.writeText(`${window.location.origin}${window.location.pathname}${fragment}`);
-    toast.success("Share link copied.", { description: "Anyone with the link gets a copy of this workspace." });
+    toast.success("Share link copied.", { description: "The link includes workspace state and deployment history." });
   } catch (error) {
     toast.error(errorMessage(error));
   }
 }
 
 export function downloadWorkspace(controller: PlaygroundController): void {
-  const text = JSON.stringify(controller.exportDoc(), null, 2);
-  const url = URL.createObjectURL(new Blob([text], { type: "application/json" }));
-  const link = document.createElement("a");
-  link.href = url;
-  link.download = `xian-playground-${new Date().toISOString().slice(0, 10)}.json`;
-  link.click();
-  URL.revokeObjectURL(url);
+  try {
+    const text = JSON.stringify(controller.exportDoc(), null, 2);
+    const data = new Blob([text], { type: "application/json" });
+    if (data.size > IMPORT_MAX_BYTES) throw new RangeError("This workspace is larger than the 10 MB file limit.");
+    const url = URL.createObjectURL(data);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = `xian-playground-${new Date().toISOString().slice(0, 10)}.json`;
+    link.click();
+    URL.revokeObjectURL(url);
+  } catch (error) {
+    toast.error(errorMessage(error));
+  }
 }
 
 /** A validated workspace from an export file, or null after telling the user why not. */

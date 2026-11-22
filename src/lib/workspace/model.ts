@@ -11,11 +11,17 @@ import type { BlockEnvironment } from "@/lib/engine/types";
 import { parseWireJson } from "@/lib/values/wire";
 
 export const WORKSPACE_FORMAT = "xian-playground-workspace";
-export const WORKSPACE_VERSION = 1;
+export const WORKSPACE_LEGACY_VERSION = 1;
+export const WORKSPACE_REPLAY_VERSION = 2;
 /** The compiler's own source limit (`max_source_bytes`). */
 export const MAX_SOURCE_BYTES = 131_072;
 export const MAX_CONTRACTS = 64;
 export const MAX_STATE_ENTRIES = 10_000;
+export const MAX_REPLAY_STEPS = 512;
+
+const portableLimits = { contracts: MAX_CONTRACTS, entries: MAX_STATE_ENTRIES, steps: MAX_REPLAY_STEPS };
+const localLimits = { contracts: Infinity, entries: Infinity, steps: Infinity };
+type WorkspaceLimits = typeof portableLimits;
 
 export const DEFAULT_CONTRACT_NAME = "con_demo_token";
 export const DEFAULT_CONTRACT = `balances = Hash(default_value=0)
@@ -51,22 +57,43 @@ export interface MeteringSettings {
   chiLimit: string;
 }
 
+interface DeploymentSettings {
+  environment: EnvironmentSettings;
+  metering: MeteringSettings;
+}
+
 export interface PortableContract {
   name: string;
   source: string;
   /** Constructor kwargs used at deploy time, as wire JSON text. */
   constructorKwargs: string;
+  /** Optional for workspaces saved before deployment settings were recorded. */
+  deployment?: DeploymentSettings;
   /** Public state entries: key relative to the contract, wire JSON value text. */
   state: [string, string][];
 }
 
+export type ContractDeployment = Omit<PortableContract, "state">;
+export type ContractState = Pick<PortableContract, "name" | "state">;
+
+export type ReplayStep =
+  | { kind: "deploy"; contract: ContractDeployment; before: ContractState[] }
+  | { kind: "remove"; name: string };
+
+export interface WorkspaceReplay {
+  /** The source and public state first loaded from a workspace without history. */
+  baseline: PortableContract[];
+  steps: ReplayStep[];
+}
+
 export interface WorkspaceDoc {
   format: typeof WORKSPACE_FORMAT;
-  version: typeof WORKSPACE_VERSION;
+  version: typeof WORKSPACE_LEGACY_VERSION | typeof WORKSPACE_REPLAY_VERSION;
   editor: { code: string; contractName: string };
   environment: EnvironmentSettings;
   metering: MeteringSettings;
   contracts: PortableContract[];
+  replay?: WorkspaceReplay;
 }
 
 export const DEFAULT_ENVIRONMENT: EnvironmentSettings = {
@@ -84,7 +111,7 @@ export const DEFAULT_METERING: MeteringSettings = { enabled: true, chiLimit: "" 
 export function defaultWorkspace(): WorkspaceDoc {
   return {
     format: WORKSPACE_FORMAT,
-    version: WORKSPACE_VERSION,
+    version: WORKSPACE_LEGACY_VERSION,
     editor: { code: DEFAULT_CONTRACT, contractName: DEFAULT_CONTRACT_NAME },
     environment: { ...DEFAULT_ENVIRONMENT },
     metering: { ...DEFAULT_METERING },
@@ -118,39 +145,115 @@ function array(value: unknown, path: string, max: number): unknown[] {
 }
 
 /** Validate untrusted input (a decoded share link or an imported file). */
-export function parseWorkspaceDoc(input: unknown): WorkspaceDoc {
+export function parseWorkspaceDoc(input: unknown, { local = false } = {}): WorkspaceDoc {
   const doc = record(input, "The workspace");
   if (doc.format !== WORKSPACE_FORMAT) throw new TypeError("This is not a playground workspace.");
-  if (doc.version !== WORKSPACE_VERSION) throw new TypeError(`Unsupported workspace version ${String(doc.version)}.`);
+  const version = doc.version;
+  if (version !== WORKSPACE_LEGACY_VERSION && version !== WORKSPACE_REPLAY_VERSION) {
+    throw new TypeError(`Unsupported workspace version ${String(version)}.`);
+  }
   const editor = record(doc.editor, "editor");
-  const env = record(doc.environment, "environment");
-  const metering = record(doc.metering, "metering");
-  const names = new Set<string>();
-  return {
+  const limits = local ? localLimits : portableLimits;
+  const contracts = parseContracts(doc.contracts, "contracts", limits);
+  const workspace: WorkspaceDoc = {
     format: WORKSPACE_FORMAT,
-    version: WORKSPACE_VERSION,
+    version,
     editor: {
       code: sourceText(editor.code, "editor.code"),
       contractName: string(editor.contractName, "editor.contractName"),
     },
-    environment: {
-      signer: string(env.signer, "environment.signer"),
-      now: string(env.now, "environment.now"),
-      blockNum: string(env.blockNum, "environment.blockNum"),
-      blockHash: string(env.blockHash, "environment.blockHash"),
-      chainId: string(env.chainId, "environment.chainId"),
-      inputHash: string(env.inputHash, "environment.inputHash"),
-    },
-    metering: {
-      enabled: boolean(metering.enabled, "metering.enabled"),
-      chiLimit: string(metering.chiLimit, "metering.chiLimit"),
-    },
-    contracts: array(doc.contracts, "contracts", MAX_CONTRACTS).map((item, index) => {
-      const contract = parseContract(item, `contracts[${index}]`);
-      if (names.has(contract.name)) throw new TypeError(`Contract ${contract.name} appears twice.`);
-      names.add(contract.name);
-      return contract;
-    }),
+    environment: parseEnvironment(doc.environment, "environment"),
+    metering: parseMetering(doc.metering, "metering"),
+    contracts,
+  };
+  if (version === WORKSPACE_REPLAY_VERSION) {
+    if (doc.replay === undefined) throw new TypeError("Workspace version 2 requires deployment history.");
+    workspace.replay = parseReplay(doc.replay, contracts, limits);
+  } else if (doc.replay !== undefined) {
+    throw new TypeError("Deployment history requires workspace version 2.");
+  }
+  return workspace;
+}
+
+function parseContracts(input: unknown, path: string, limits: WorkspaceLimits): PortableContract[] {
+  const names = new Set<string>();
+  return array(input, path, limits.contracts).map((item, index) => {
+    const contractPath = `${path}[${index}]`;
+    const value = record(item, contractPath);
+    const contract = parseDeployment(value, contractPath);
+    if (names.has(contract.name)) throw new TypeError(`Contract ${contract.name} appears twice.`);
+    names.add(contract.name);
+    return { ...contract, state: parseState(value.state, `${contractPath}.state`, limits.entries) };
+  });
+}
+
+function parseReplay(input: unknown, contracts: PortableContract[], limits: WorkspaceLimits): WorkspaceReplay {
+  const replay = record(input, "replay");
+  const baseline = parseContracts(replay.baseline, "replay.baseline", limits);
+  const active = new Map<string, ContractDeployment>(baseline.map((contract) => [contract.name, contract]));
+  const steps = array(replay.steps, "replay.steps", limits.steps).map((step, index) =>
+    parseReplayStep(step, `replay.steps[${index}]`, active, limits),
+  );
+  const sameDeployment = (contract: PortableContract) => {
+    const replayed = active.get(contract.name);
+    return replayed !== undefined && replayed.source === contract.source && replayed.constructorKwargs === contract.constructorKwargs
+      && JSON.stringify(replayed.deployment) === JSON.stringify(contract.deployment);
+  };
+  if (active.size !== contracts.length || !contracts.every(sameDeployment)) {
+    throw new TypeError("The replay history does not match the workspace's deployed contracts.");
+  }
+  return { baseline, steps };
+}
+
+function parseReplayStep(input: unknown, path: string, active: Map<string, ContractDeployment>, limits: WorkspaceLimits): ReplayStep {
+  const step = record(input, path);
+  if (step.kind === "remove") {
+    const name = string(step.name, `${path}.name`);
+    if (!active.delete(name)) throw new TypeError(`${path} removes a contract that is not deployed.`);
+    return { kind: "remove", name };
+  }
+  if (step.kind !== "deploy") throw new TypeError(`${path} must deploy or remove a contract.`);
+  const contract = parseDeployment(record(step.contract, `${path}.contract`), `${path}.contract`);
+  if (!contract.deployment) throw new TypeError(`${path} is missing the original deployment settings.`);
+  const before = parseCheckpoint(step.before, `${path}.before`, active, limits.entries);
+  active.set(contract.name, contract);
+  if (active.size > limits.contracts) throw new RangeError(`${path} exceeds the workspace contract limit.`);
+  return { kind: "deploy", contract, before };
+}
+
+function parseCheckpoint(input: unknown, path: string, active: Map<string, ContractDeployment>, maxEntries: number): ContractState[] {
+  const names = new Set<string>();
+  const checkpoint = array(input, path, active.size).map((item, index) => {
+    const entryPath = `${path}[${index}]`;
+    const entry = record(item, entryPath);
+    const name = string(entry.name, `${entryPath}.name`);
+    if (!active.has(name) || names.has(name)) throw new TypeError(`${entryPath} must name a distinct deployed contract.`);
+    names.add(name);
+    const state = parseState(entry.state, `${entryPath}.state`, maxEntries);
+    if (new Set(state.map(([key]) => key)).size !== state.length) throw new TypeError(`${entryPath} has duplicate state keys.`);
+    return { name, state };
+  });
+  if (checkpoint.length !== active.size) throw new TypeError(`${path} must include every deployed contract.`);
+  return checkpoint;
+}
+
+function parseEnvironment(input: unknown, path: string): EnvironmentSettings {
+  const env = record(input, path);
+  return {
+    signer: string(env.signer, `${path}.signer`),
+    now: string(env.now, `${path}.now`),
+    blockNum: string(env.blockNum, `${path}.blockNum`),
+    blockHash: string(env.blockHash, `${path}.blockHash`),
+    chainId: string(env.chainId, `${path}.chainId`),
+    inputHash: string(env.inputHash, `${path}.inputHash`),
+  };
+}
+
+function parseMetering(input: unknown, path: string): MeteringSettings {
+  const metering = record(input, path);
+  return {
+    enabled: boolean(metering.enabled, `${path}.enabled`),
+    chiLimit: string(metering.chiLimit, `${path}.chiLimit`),
   };
 }
 
@@ -162,20 +265,29 @@ function sourceText(value: unknown, path: string): string {
   return text;
 }
 
-function parseContract(input: unknown, path: string): PortableContract {
-  const contract = record(input, path);
+function parseDeployment(contract: Record_, path: string): ContractDeployment {
   const name = string(contract.name, `${path}.name`);
   // Imports never use the sys signer exemption: only con_ names travel.
   if (contractNameError(name, "") !== null) throw new TypeError(`${path} has an invalid contract name.`);
   const constructorKwargs = wireText(contract.constructorKwargs, `${path}.constructorKwargs`);
-  return {
+  const portable: ContractDeployment = {
     name,
     source: sourceText(contract.source, `${path}.source`),
     constructorKwargs,
-    state: array(contract.state, `${path}.state`, MAX_STATE_ENTRIES).map((entry, index) =>
-      parseStateEntry(entry, `${path}.state[${index}]`),
-    ),
   };
+  if (contract.deployment !== undefined) {
+    const deploymentPath = `${path}.deployment`;
+    const deployment = record(contract.deployment, deploymentPath);
+    portable.deployment = {
+      environment: parseEnvironment(deployment.environment, `${deploymentPath}.environment`),
+      metering: parseMetering(deployment.metering, `${deploymentPath}.metering`),
+    };
+  }
+  return portable;
+}
+
+function parseState(input: unknown, path: string, limit: number): [string, string][] {
+  return array(input, path, limit).map((entry, index) => parseStateEntry(entry, `${path}[${index}]`));
 }
 
 function parseStateEntry(input: unknown, path: string): [string, string] {

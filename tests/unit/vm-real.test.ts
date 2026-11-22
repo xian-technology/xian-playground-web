@@ -5,13 +5,25 @@ import { buildKwargs } from "@/lib/contract/kwargs";
 import { extractMethods } from "@/lib/contract/methods";
 import { VmEngine } from "@/lib/engine/vm-engine";
 import type { BlockEnvironment, Metering } from "@/lib/engine/types";
+import { PlaygroundController } from "@/lib/playground/controller";
 import { stringifyJson } from "@/lib/values/json";
 import { canonicalDecimal } from "@/lib/values/numbers";
-import { DEFAULT_CONTRACT, DEFAULT_ENVIRONMENT } from "@/lib/workspace/model";
+import { DEFAULT_CONTRACT, DEFAULT_ENVIRONMENT, parseWorkspaceDoc } from "@/lib/workspace/model";
+import type { WorkspaceStore } from "@/lib/workspace/persistence";
 
 const env: BlockEnvironment = DEFAULT_ENVIRONMENT;
 const metered: Metering = { enabled: true, chiLimit: "" };
 const engine = () => new VmEngine({ createChain: () => new VmChain(), importChain: (s) => VmChain.importState(s) });
+
+function workspace() {
+  const store: WorkspaceStore = {
+    load: async () => null,
+    save: async () => true,
+    clear: async () => {},
+    available: () => true,
+  };
+  return new PlaygroundController({ engine: engine(), store, notify: () => {} });
+}
 
 describe("VmEngine on the real @xian-tech/vm", () => {
   it("reports the engine versions", () => {
@@ -54,6 +66,89 @@ describe("VmEngine on the real @xian-tech/vm", () => {
     const other = engine();
     await other.importSnapshot(snapshot);
     expect(await other.state()).toEqual(await vm.state());
+  });
+
+  it("leaves the chain unchanged if a state edit contains an invalid key", async () => {
+    const vm = engine();
+    await vm.deploy({ signer: "demo", name: "con_demo_token", source: DEFAULT_CONTRACT, constructorKwargs: "{}", environment: env, metering: metered });
+    const before = await vm.state();
+
+    await expect(vm.writeState([
+      { key: "con_demo_token.balances:treasury", value: "40" },
+      { key: `con_demo_token.balances:${"é".repeat(256)}`, value: "1" },
+    ])).rejects.toThrow(/key/i);
+    await expect(vm.writeState([
+      { key: "con_demo_token.balances:treasury", value: "" },
+    ])).rejects.toThrow(/not JSON/);
+
+    expect(await vm.state()).toEqual(before);
+  });
+
+  it("replays a portable workspace using the original deployment settings", async () => {
+    const first = workspace();
+    await first.init();
+    first.setEditor({
+      contractName: "con_owner",
+      code: "@construct\ndef seed():\n    assert ctx.signer == 'demo', 'Unexpected deployer'\n\n@export\ndef ready():\n    return True\n",
+    });
+    expect((await first.deploy("{}"))?.ok).toBe(true);
+    await first.updateEnvironment({ signer: "alice" }, { chiLimit: "1" });
+    const portable = parseWorkspaceDoc(JSON.parse(JSON.stringify(first.exportDoc())));
+
+    const second = workspace();
+    await second.init();
+    expect(await second.importDoc(portable, "file")).toBe(true);
+    expect(second.getState().contracts.map((contract) => contract.name)).toContain("con_owner");
+    expect(second.getState().doc.environment.signer).toBe("alice");
+    expect(second.getState().doc.metering.chiLimit).toBe("1");
+  });
+
+  it.each(["ordinary", "legacy baseline", "removed dependency", "replaced dependency"])("replays historical constructor state with %s", async (scenario) => {
+    let first = workspace();
+    await first.init();
+    const counterSource = "value = Variable()\n\n@construct\ndef seed():\n    value.set(0)\n\n@export\ndef store(number: int):\n    value.set(number)\n\n@export\ndef read():\n    return value.get()\n";
+    first.setEditor({
+      contractName: "con_counter",
+      code: counterSource,
+    });
+    expect((await first.deploy("{}"))?.ok).toBe(true);
+    expect((await first.call("con_counter", "store", '{"number":7}'))?.ok).toBe(true);
+    if (scenario === "legacy baseline") {
+      const legacy = { ...first.exportDoc(), version: 1, replay: undefined };
+      first = workspace();
+      await first.init();
+      expect(await first.importDoc(parseWorkspaceDoc(legacy), "legacy file")).toBe(true);
+    }
+    first.setEditor({
+      contractName: "con_snapshot",
+      code: "import con_counter\n\ncaptured = Variable()\n\n@construct\ndef seed():\n    assert con_counter.read() == 7, 'Unexpected historical value'\n    captured.set(con_counter.read())\n\n@export\ndef read():\n    return captured.get()\n",
+    });
+    expect((await first.deploy("{}"))?.ok).toBe(true);
+    if (scenario === "removed dependency" || scenario === "replaced dependency") {
+      await first.removeContract("con_counter");
+    }
+    if (scenario === "replaced dependency") {
+      first.setEditor({ contractName: "con_counter", code: counterSource });
+      expect((await first.deploy("{}"))?.ok).toBe(true);
+    }
+    if (scenario !== "removed dependency") {
+      expect((await first.call("con_counter", "store", '{"number":11}'))?.ok).toBe(true);
+    }
+
+    const second = workspace();
+    await second.init();
+    const exported = parseWorkspaceDoc(JSON.parse(JSON.stringify(first.exportDoc())));
+    expect(exported.version).toBe(2);
+    expect(await second.importDoc(exported, "file")).toBe(true);
+    expect(second.getState().state).toContainEqual({ key: "con_snapshot.captured", value: "7" });
+    if (scenario === "removed dependency") {
+      const names = second.getState().contracts.map((contract) => contract.name);
+      expect(names).toEqual(first.getState().contracts.map((contract) => contract.name));
+      expect(names).not.toContain("con_counter");
+    } else {
+      expect((await second.call("con_snapshot", "read", "{}"))?.result).toBe("7");
+      expect((await second.call("con_counter", "read", "{}"))?.result).toBe("11");
+    }
   });
 
   it("preserves prototype-named dictionary data and optional parameter defaults", async () => {

@@ -10,6 +10,11 @@ class FakeChain implements VmChainLike {
   values = new Map<string, string>();
   reply = '{"status":0,"result":"null","error":null,"chi_used":0,"writes":[],"events":[]}';
   constructor(readonly label = "fresh") {}
+  clone() {
+    const copy = new FakeChain(this.label);
+    copy.values = new Map(this.values);
+    return copy;
+  }
   exportState() {
     return JSON.stringify({ format: "xian-vm-state/1", entries: [...this.values], label: this.label });
   }

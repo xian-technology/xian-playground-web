@@ -61,6 +61,36 @@ describe("parseWorkspaceDoc (untrusted input from links and files)", () => {
     expect(() => parseWorkspaceDoc({ ...valid(), metering: { enabled: "yes", chiLimit: "1" } })).toThrow(/metering.enabled/);
   });
 
+  it("validates optional per-contract deployment settings", () => {
+    const doc = valid();
+    const deployment = { environment: doc.environment, metering: { ...doc.metering, enabled: "yes" } };
+    expect(() => parseWorkspaceDoc({ ...doc, contracts: [{ ...doc.contracts[0], deployment }] }))
+      .toThrow(/contracts\[0\]\.deployment\.metering\.enabled/);
+  });
+
+  it("validates replay checkpoints and the final contract list", () => {
+    const doc = valid();
+    const baseline = doc.contracts[0]!;
+    const contract = {
+      name: "con_y", source: "v = Variable()", constructorKwargs: "{}",
+      deployment: { environment: doc.environment, metering: doc.metering },
+    };
+    const withReplay = (before: unknown) => ({
+      ...doc,
+      version: 2,
+      contracts: [baseline, { ...contract, state: [] }],
+      replay: { baseline: [baseline], steps: [{ kind: "deploy", contract, before }] },
+    });
+    const before = [{ name: baseline.name, state: [["v", '{"__fixed__":"1.000000000000000000000000000001"}']] }];
+    const incoming = withReplay(before);
+    expect(parseWorkspaceDoc(incoming)).toEqual(incoming);
+    expect(() => parseWorkspaceDoc({ ...incoming, version: 1 })).toThrow(/version 2/);
+    expect(() => parseWorkspaceDoc(withReplay([]))).toThrow(/every deployed contract/);
+    expect(() => parseWorkspaceDoc(withReplay([{ ...before[0], name: "con_missing" }]))).toThrow(/deployed contract/);
+    expect(() => parseWorkspaceDoc(withReplay([{ name: baseline.name, state: [["__code__", '"x"']] }]))).toThrow(/protected key/);
+    expect(() => parseWorkspaceDoc({ ...incoming, contracts: [baseline] })).toThrow(/does not match/);
+  });
+
   it("drops unknown top-level fields instead of carrying them along", () => {
     const parsed = parseWorkspaceDoc({ ...valid(), extra: "x" });
     expect("extra" in parsed).toBe(false);

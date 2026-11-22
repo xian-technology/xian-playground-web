@@ -4,7 +4,7 @@
  * guarded and the playground keeps working in memory.
  */
 
-import { createStore, del, get, set, type UseStore } from "idb-keyval";
+import { createStore, delMany, getMany, set, type UseStore } from "idb-keyval";
 
 import type { LogEntry } from "./log";
 import { parseWorkspaceDoc, type WorkspaceDoc } from "./model";
@@ -34,7 +34,8 @@ export interface WorkspaceStore {
   available(): boolean;
 }
 
-const KEY = "workspace-v1";
+const LEGACY_KEY = "workspace-v1";
+const KEY = "workspace-v2";
 
 export function defaultUiPrefs(): UiPrefs {
   return {
@@ -60,9 +61,12 @@ export function createWorkspaceStore(databaseName = "xian-playground"): Workspac
     }
   };
   return {
-    load: () => guard(async () => parseLocal(await get(KEY, idb())), null),
+    load: () => guard(async () => {
+      const [current, legacy] = await getMany([KEY, LEGACY_KEY], idb());
+      return parseLocal(current ?? legacy);
+    }, null),
     save: (workspace) => guard(async () => (await set(KEY, workspace, idb()), true), false),
-    clear: () => guard(() => del(KEY, idb()), undefined),
+    clear: () => guard(() => delMany([KEY, LEGACY_KEY], idb()), undefined),
     available: () => ok,
   };
 }
@@ -72,7 +76,7 @@ function parseLocal(value: unknown): LocalWorkspace | null {
   const record = value as Partial<LocalWorkspace>;
   try {
     return {
-      doc: parseWorkspaceDoc(record.doc),
+      doc: parseWorkspaceDoc(record.doc, { local: true }),
       ui: sanitizeUi({ ...defaultUiPrefs(), ...pickUi(record.ui) }),
       log: Array.isArray(record.log) ? record.log : [],
       snapshot: typeof record.snapshot === "string" ? record.snapshot : null,

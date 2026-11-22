@@ -9,15 +9,9 @@
  */
 
 import type { StateEntry, StateWrite } from "@/lib/engine/types";
-import type { PortableContract } from "@/lib/workspace/model";
+import type { ContractDeployment, PortableContract } from "@/lib/workspace/model";
 import { json, parseJson, stringifyJson, type JsonNode } from "@/lib/values/json";
 import { sourceJsonToWire, toWire } from "@/lib/values/wire";
-
-export interface ContractMeta {
-  name: string;
-  source: string;
-  constructorKwargs: string;
-}
 
 export interface StateGroup {
   contract: string;
@@ -38,7 +32,10 @@ export function groupState(entries: StateEntry[], showProtected: boolean): State
   for (const entry of entries) {
     const { contract, key } = splitKey(entry.key);
     if (!showProtected && (isProtectedKey(key) || !contract.startsWith("con_"))) continue;
-    groups.set(contract, [...(groups.get(contract) ?? []), { key, value: entry.value }]);
+    const item = { key, value: entry.value };
+    const group = groups.get(contract);
+    if (group) group.push(item);
+    else groups.set(contract, [item]);
   }
   return [...groups.entries()]
     .sort(([a], [b]) => byText(a, b))
@@ -119,7 +116,7 @@ export function restoreWrites(contract: string, state: [string, string][], entri
   return contractWrites(contract, state, entries);
 }
 
-export function toPortableContracts(meta: ContractMeta[], entries: StateEntry[]): PortableContract[] {
+export function toPortableContracts(meta: ContractDeployment[], entries: StateEntry[]): PortableContract[] {
   const groups = new Map(groupState(entries, false).map((group) => [group.contract, group.entries]));
   return meta.map((contract) => ({
     ...contract,

@@ -18,7 +18,7 @@ export const VM_PROFILE = "xian_vm_v2";
 const OPTIONS = JSON.stringify({ vm_profile: VM_PROFILE });
 
 export function diagnose(moduleName: string, source: string): Diagnostic[] {
-  return parseDiagnostics(diagnoseContractJson(moduleName, source, OPTIONS));
+  return parseDiagnostics(diagnoseContractJson(moduleName, source, OPTIONS), source);
 }
 
 /** Compile for deployment. Throws with the compiler's first diagnostic line. */

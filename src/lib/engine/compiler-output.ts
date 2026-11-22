@@ -25,27 +25,33 @@ interface RawDiagnostic {
   range?: { start_line: number; start_column: number; end_line: number; end_column: number } | null;
 }
 
-export function parseDiagnostics(raw: string): Diagnostic[] {
+export function parseDiagnostics(raw: string, source?: string): Diagnostic[] {
   const parsed = JSON.parse(raw) as unknown;
   if (!Array.isArray(parsed)) throw new Error("compiler returned non-array diagnostics");
-  return parsed.map(toDiagnostic);
+  const lines = source?.split(/\r\n|\r|\n/);
+  return parsed.map((item) => toDiagnostic(item, lines));
 }
 
 const SEVERITIES: Diagnostic["severity"][] = ["error", "warning", "info"];
 
-function toDiagnostic(item: RawDiagnostic): Diagnostic {
+function toDiagnostic(item: RawDiagnostic, lines: string[] | undefined): Diagnostic {
   const severity = SEVERITIES.find((value) => value === item.severity) ?? "error";
-  return { severity, code: String(item.code), message: String(item.message), ...toPosition(item.range) };
+  return { severity, code: String(item.code), message: String(item.message), ...toPosition(item.range, lines) };
+}
+
+/** Monaco indexes UTF-16 code units, while the compiler reports code points. */
+function editorColumn(line: string | undefined, column: number): number {
+  return (line === undefined ? column : [...line].slice(0, column).join("").length) + 1;
 }
 
 /** 1-based positions; a diagnostic without a range points at the first line. */
-function toPosition(range: RawDiagnostic["range"]): Pick<Diagnostic, "line" | "column" | "endLine" | "endColumn"> {
+function toPosition(range: RawDiagnostic["range"], lines: string[] | undefined): Pick<Diagnostic, "line" | "column" | "endLine" | "endColumn"> {
   if (!range) return { line: 1, column: 1, endLine: 1, endColumn: 1 };
   return {
     line: range.start_line,
-    column: range.start_column + 1,
+    column: editorColumn(lines?.[range.start_line - 1], range.start_column),
     endLine: range.end_line,
-    endColumn: range.end_column + 1,
+    endColumn: editorColumn(lines?.[range.end_line - 1], range.end_column),
   };
 }
 

@@ -187,7 +187,9 @@ describe("EditorPanel", () => {
     fireEvent.change(screen.getByLabelText("code"), { target: { value: FLOAT_SOURCE } });
     const problems = await screen.findByRole("list", { name: "Compiler problems" }, { timeout: 3000 });
     expect(problems.textContent).toContain("float");
-    expect(setModelMarkers).toHaveBeenLastCalledWith({}, "xian-compiler", expect.arrayContaining([expect.objectContaining({ severity: 8, startLineNumber: 2 })]));
+    await waitFor(() => {
+      expect(setModelMarkers).toHaveBeenLastCalledWith({}, "xian-compiler", expect.arrayContaining([expect.objectContaining({ severity: 8, startLineNumber: 2 })]));
+    });
     fireEvent.click(screen.getByRole("button", { name: "Lint" }));
     fireEvent.click(within(problems).getAllByRole("button")[0]!);
     expect(fakeEditor.revealLineInCenter).toHaveBeenCalledWith(2);

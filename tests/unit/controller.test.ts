@@ -226,6 +226,7 @@ describe("PlaygroundController", () => {
     await controller.deploy("{}");
     await controller.removeContract("con_demo_token");
     expect(controller.getState().contracts).toEqual([]);
+    expect(controller.exportDoc().replay).toBeUndefined();
     await controller.deploy("{}");
     controller.setEditor({ code: "x = 1" });
     await controller.resetWorkspace();

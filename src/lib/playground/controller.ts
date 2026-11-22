@@ -13,13 +13,21 @@ import { parseInteger } from "@/lib/values/numbers";
 import { appendLog, summarizeStateChanges, type LogEntry, type LogInput } from "@/lib/workspace/log";
 import {
   defaultWorkspace,
+  parseWorkspaceDoc,
+  WORKSPACE_LEGACY_VERSION,
+  WORKSPACE_REPLAY_VERSION,
+  type ContractDeployment,
+  type ContractState,
   type EnvironmentSettings,
   type MeteringSettings,
+  type PortableContract,
+  type ReplayStep,
   type WorkspaceDoc,
+  type WorkspaceReplay,
 } from "@/lib/workspace/model";
 import { defaultUiPrefs, type UiPrefs, type WorkspaceStore } from "@/lib/workspace/persistence";
 
-import { planStateEdit, restoreWrites, splitKey, toPortableContracts, type ContractMeta } from "./state-doc";
+import { planStateEdit, restoreWrites, toPortableContracts } from "./state-doc";
 
 export interface ContractView {
   name: string;
@@ -104,8 +112,21 @@ export class PlaygroundController {
     this.set({ log: appendLog(this.current.log, input) });
   }
 
-  private meta(): ContractMeta[] {
-    return this.current.doc.contracts.map(({ name, source, constructorKwargs }) => ({ name, source, constructorKwargs }));
+  private meta(): ContractDeployment[] {
+    return this.current.doc.contracts.map(({ name, source, constructorKwargs, deployment }) => ({ name, source, constructorKwargs, deployment }));
+  }
+
+  private portableContracts(): PortableContract[] {
+    return toPortableContracts(this.meta(), this.current.state);
+  }
+
+  private appendReplay(step: ReplayStep, current: PortableContract[]): WorkspaceReplay {
+    const { replay, environment, metering } = this.current.doc;
+    const baseline = replay?.baseline ?? current.map((contract) => ({
+      ...contract,
+      deployment: contract.deployment ?? { environment, metering },
+    }));
+    return { baseline, steps: [...(replay?.steps ?? []), step] };
   }
 
   /**
@@ -121,7 +142,8 @@ export class PlaygroundController {
         await this.deps.engine.importSnapshot(saved.snapshot);
         this.snapshot = saved.snapshot;
       } else if (saved) {
-        await this.restoreContracts(saved.doc);
+        const contracts = await this.restoreContracts(saved.doc);
+        this.set({ doc: { ...this.current.doc, contracts } });
       }
       await this.refresh();
       this.set({ engine: "ready" });
@@ -151,7 +173,7 @@ export class PlaygroundController {
   private async persist(withSnapshot: boolean): Promise<void> {
     if (withSnapshot) this.snapshot = await this.deps.engine.exportSnapshot();
     const { doc, ui, log } = this.current;
-    const saved = await this.deps.store.save({ doc, ui, log, snapshot: this.snapshot });
+    const saved = await this.deps.store.save({ doc: { ...doc, contracts: this.portableContracts() }, ui, log, snapshot: this.snapshot });
     if (!saved && this.current.storageAvailable) this.set({ storageAvailable: false });
   }
 
@@ -212,6 +234,8 @@ export class PlaygroundController {
         this.deps.notify("error", nameError);
         return undefined;
       }
+      const current = this.portableContracts();
+      const deployment = { name, source: editor.code, constructorKwargs, deployment: { environment, metering } };
       const outcome = await this.deps.engine.deploy({
         signer: environment.signer,
         name,
@@ -224,10 +248,12 @@ export class PlaygroundController {
       if (outcome.ok) {
         const contracts = [
           ...this.current.doc.contracts.filter((contract) => contract.name !== name),
-          { name, source: editor.code, constructorKwargs, state: [] },
+          { ...deployment, state: [] },
         ];
+        const before = current.map(({ name, state }) => ({ name, state }));
+        const replay = this.appendReplay({ kind: "deploy", contract: deployment, before }, current);
         this.set({
-          doc: { ...this.current.doc, contracts },
+          doc: { ...this.current.doc, version: WORKSPACE_REPLAY_VERSION, contracts, replay },
           ui: { ...this.current.ui, selectedContract: name, inspectContract: name, selectedFunction: "" },
         });
         this.log({ level: "success", action: "deploy", message: `Deployed ${name}.`, detail: chiDetail(outcome) });
@@ -297,8 +323,15 @@ export class PlaygroundController {
 
   async removeContract(name: string): Promise<void> {
     await this.exclusive("state", async () => {
+      const current = this.portableContracts();
       await this.deps.engine.removeContract(name);
-      this.set({ doc: { ...this.current.doc, contracts: this.current.doc.contracts.filter((contract) => contract.name !== name) } });
+      let replay = current.some((contract) => contract.name === name)
+        ? this.appendReplay({ kind: "remove", name }, current)
+        : this.current.doc.replay;
+      const contracts = this.current.doc.contracts.filter((contract) => contract.name !== name);
+      if (contracts.length === 0) replay = undefined;
+      const version = replay ? WORKSPACE_REPLAY_VERSION : WORKSPACE_LEGACY_VERSION;
+      this.set({ doc: { ...this.current.doc, contracts, version, replay } });
       await this.refresh();
       this.log({ level: "success", action: "remove_contract", message: `Removed ${name}.` });
       this.deps.notify("success", `Removed ${name}.`);
@@ -325,29 +358,28 @@ export class PlaygroundController {
 
   /** The portable workspace (export file, share link). */
   exportDoc(): WorkspaceDoc {
-    return { ...this.current.doc, contracts: toPortableContracts(this.meta(), this.current.state) };
+    return parseWorkspaceDoc({ ...this.current.doc, contracts: this.portableContracts() });
   }
 
   /**
-   * Replace the workspace with an imported one (file or share link): redeploy
-   * every contract from source in its original order, then restore its
-   * public state. Any failure rolls the chain back to where it was.
+   * Replace the workspace with an imported one (file or share link).
+   * Deployment history replays against recorded public state checkpoints.
+   * Any failure rolls the chain back to where it was.
    */
   async importDoc(doc: WorkspaceDoc, origin: string): Promise<boolean> {
     const result = await this.exclusive("workspace", async () => {
       const rollback = await this.deps.engine.exportSnapshot();
-      const previous = this.current.doc;
+      let contracts: WorkspaceDoc["contracts"];
       try {
         await this.deps.engine.reset();
-        await this.restoreContracts(doc);
+        contracts = await this.restoreContracts(doc);
       } catch (error) {
         await this.deps.engine.importSnapshot(rollback);
-        this.set({ doc: previous });
         this.log({ level: "error", action: "import", message: `Could not open the ${origin}: ${errorMessage(error)}` });
         this.deps.notify("error", `Could not open the ${origin}: ${errorMessage(error)}`);
         return false;
       }
-      this.set({ doc: { ...doc, contracts: doc.contracts.map((contract) => ({ ...contract, state: [] })) }, ui: defaultUiPrefs(), lastRun: null });
+      this.set({ doc: { ...doc, contracts }, ui: defaultUiPrefs(), lastRun: null });
       await this.refresh();
       this.log({ level: "success", action: "import", message: `Opened the ${origin} (${doc.contracts.length} contracts).` });
       this.deps.notify("success", `Opened the ${origin}.`);
@@ -357,22 +389,44 @@ export class PlaygroundController {
     return result ?? false;
   }
 
-  private async restoreContracts(doc: WorkspaceDoc): Promise<void> {
-    const { environment, metering } = doc;
-    for (const contract of doc.contracts) {
-      const outcome = await this.deps.engine.deploy({
-        signer: environment.signer,
-        name: contract.name,
-        source: contract.source,
-        constructorKwargs: contract.constructorKwargs,
-        environment,
-        metering,
-      });
-      if (!outcome.ok) throw new Error(`${contract.name}: ${outcome.error ?? "deploy failed"}`);
-      const state = (await this.deps.engine.state()).filter((entry) => splitKey(entry.key).contract === contract.name);
-      await this.deps.engine.writeState(restoreWrites(contract.name, contract.state, state));
+  private async restoreContracts(doc: WorkspaceDoc): Promise<WorkspaceDoc["contracts"]> {
+    if (!doc.replay) return this.restoreBaseline(doc.contracts, doc);
+    await this.restoreBaseline(doc.replay.baseline, doc);
+    for (const step of doc.replay.steps) {
+      if (step.kind === "remove") {
+        await this.deps.engine.removeContract(step.name);
+      } else {
+        await this.restorePublicState(step.before);
+        await this.deployRecorded(step.contract, doc);
+      }
     }
-    this.set({ doc: { ...this.current.doc, contracts: doc.contracts.map((contract) => ({ ...contract, state: [] })) } });
+    await this.restorePublicState(doc.contracts);
+    return doc.contracts.map((contract) => ({ ...contract, state: [] }));
+  }
+
+  private async restoreBaseline(contracts: PortableContract[], doc: WorkspaceDoc): Promise<PortableContract[]> {
+    const restored: WorkspaceDoc["contracts"] = [];
+    for (const contract of contracts) {
+      const deployment = await this.deployRecorded(contract, doc);
+      await this.restorePublicState([contract]);
+      restored.push({ ...contract, deployment, state: [] });
+    }
+    return restored;
+  }
+
+  private async deployRecorded(contract: ContractDeployment, doc: WorkspaceDoc) {
+    const deployment = contract.deployment ?? { environment: doc.environment, metering: doc.metering };
+    const { environment, metering } = deployment;
+    const { name, source, constructorKwargs } = contract;
+    const outcome = await this.deps.engine.deploy({ signer: environment.signer, name, source, constructorKwargs, environment, metering });
+    if (!outcome.ok) throw new Error(`${name}: ${outcome.error ?? "deploy failed"}`);
+    return deployment;
+  }
+
+  private async restorePublicState(contracts: ContractState[]): Promise<void> {
+    if (contracts.length === 0) return;
+    const state = await this.deps.engine.state();
+    await this.deps.engine.writeState(contracts.flatMap((contract) => restoreWrites(contract.name, contract.state, state)));
   }
 }
 

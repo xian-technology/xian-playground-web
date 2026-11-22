@@ -28,6 +28,7 @@ import type {
 
 /** The slice of `VmChain` the adapter uses (lets tests pass a double). */
 export interface VmChainLike {
+  clone(): VmChainLike;
   exportState(): string;
   deploy(requestJson: string): string;
   call(requestJson: string): string;
@@ -88,7 +89,15 @@ export class VmEngine implements PlaygroundEngine {
   }
 
   async writeState(writes: StateWrite[]): Promise<void> {
-    for (const write of writes) this.chain.setValue(write.key, write.value ?? undefined);
+    if (writes.length === 0) return;
+    const staged = this.chain.clone();
+    try {
+      for (const write of writes) staged.setValue(write.key, write.value ?? undefined);
+    } catch (error) {
+      staged.free();
+      throw error;
+    }
+    this.replace(staged);
   }
 
   async removeContract(name: string): Promise<void> {
