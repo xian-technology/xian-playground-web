@@ -32,6 +32,9 @@ jobs:
         with:
           targets: wasm32-unknown-unknown
 
+      - name: Install the WebAssembly C toolchain
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends clang llvm
+
       - name: Install wasm-pack
         run: |
           if ! command -v wasm-pack >/dev/null 2>&1; then
