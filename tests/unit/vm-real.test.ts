@@ -26,8 +26,13 @@ function workspace() {
 }
 
 describe("VmEngine on the real @xian-tech/vm", () => {
-  it("reports the engine versions", () => {
-    expect(JSON.parse(runtimeInfo())).toHaveProperty("execution_revision");
+  it("loads the browser VM with the current proof hosts", () => {
+    expect(JSON.parse(runtimeInfo())).toMatchObject({
+      execution_revision: "xvm-execution-17",
+      compiler_admission_revision: "xian-admission-6",
+      zk: false,
+      matrict: true,
+    });
   });
 
   it("deploys the default contract and runs a transfer", async () => {

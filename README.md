@@ -106,7 +106,8 @@ Cloudflare Pages). The app expects to be served from the site root.
 ## Requirements
 
 - Node.js 24 or newer (Vitest imports the WebAssembly packages natively)
-- For `build:wasm`: Rust with the `wasm32-unknown-unknown` target and `wasm-pack`
+- For `build:wasm`: Rust with the `wasm32-unknown-unknown` target, `wasm-pack`,
+  Clang and `llvm-ar`. On macOS, install Homebrew LLVM with `brew install llvm`.
 
 ## Related Docs
 
