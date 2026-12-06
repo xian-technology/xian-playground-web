@@ -1,5 +1,5 @@
 import "fake-indexeddb/auto";
-import { createStore, get, set } from "idb-keyval";
+import { createStore, set } from "idb-keyval";
 import { describe, expect, it, vi } from "vitest";
 
 import { defaultWorkspace } from "@/lib/workspace/model";
@@ -27,18 +27,16 @@ describe("workspace persistence", () => {
     expect(await store.load()).toBeNull();
   });
 
-  it("opens the legacy workspace and saves replay history under the new key", async () => {
-    const idb = createStore("db-replay-upgrade", "workspace");
-    const store = createWorkspaceStore("db-replay-upgrade");
-    const legacy = sample();
-    await set("workspace-v1", legacy, idb);
-    expect(await store.load()).toEqual(legacy);
+  it("loads only the current storage key", async () => {
+    const idb = createStore("db-current-key", "workspace");
+    const store = createWorkspaceStore("db-current-key");
+    await set("workspace-v1", sample(), idb);
+    expect(await store.load()).toBeNull();
 
-    const doc = { ...legacy.doc, version: 2 as const, replay: { baseline: [], steps: [] } };
-    const upgraded = { ...legacy, doc };
-    expect(await store.save(upgraded)).toBe(true);
-    expect(await store.load()).toEqual(upgraded);
-    expect(await get("workspace-v1", idb)).toEqual(legacy);
+    const workspace = sample();
+    const doc = { ...workspace.doc, version: 2 as const, replay: { baseline: [], steps: [] } };
+    expect(await store.save({ ...workspace, doc })).toBe(true);
+    expect(await store.load()).toEqual({ ...workspace, doc });
 
     await store.clear();
     expect(await store.load()).toBeNull();

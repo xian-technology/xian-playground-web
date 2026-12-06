@@ -4,7 +4,7 @@
  * guarded and the playground keeps working in memory.
  */
 
-import { createStore, delMany, getMany, set, type UseStore } from "idb-keyval";
+import { createStore, del, get, set, type UseStore } from "idb-keyval";
 
 import type { LogEntry } from "./log";
 import { parseWorkspaceDoc, type WorkspaceDoc } from "./model";
@@ -34,7 +34,6 @@ export interface WorkspaceStore {
   available(): boolean;
 }
 
-const LEGACY_KEY = "workspace-v1";
 const KEY = "workspace-v2";
 
 export function defaultUiPrefs(): UiPrefs {
@@ -61,12 +60,9 @@ export function createWorkspaceStore(databaseName = "xian-playground"): Workspac
     }
   };
   return {
-    load: () => guard(async () => {
-      const [current, legacy] = await getMany([KEY, LEGACY_KEY], idb());
-      return parseLocal(current ?? legacy);
-    }, null),
+    load: () => guard(async () => parseLocal(await get(KEY, idb())), null),
     save: (workspace) => guard(async () => (await set(KEY, workspace, idb()), true), false),
-    clear: () => guard(() => delMany([KEY, LEGACY_KEY], idb()), undefined),
+    clear: () => guard(() => del(KEY, idb()), undefined),
     available: () => ok,
   };
 }
