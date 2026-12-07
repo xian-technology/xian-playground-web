@@ -92,6 +92,7 @@ function useSaveShortcut(controller: PlaygroundController): void {
     const onKey = async (event: KeyboardEvent) => {
       if (!(event.metaKey || event.ctrlKey) || event.key.toLowerCase() !== "s") return;
       event.preventDefault();
+      if (controller.getState().phase !== "ready") return;
       if (await controller.saveNow()) toast.success("Saved in this browser.");
       else toast.warning("This browser blocks storage, so nothing could be saved.");
     };

@@ -277,6 +277,65 @@ describe("PlaygroundController", () => {
     expect(controller.getState().engine).toBe("ready");
   });
 
+  it("preserves the saved chain when editing or exporting while the VM starts", async () => {
+    const first = await setup();
+    await first.controller.deploy("{}");
+    await first.controller.call("con_demo_token", "transfer", "{}");
+    const saved = first.store.saved!;
+    const engine = new ToyEngine();
+    const importing = Promise.withResolvers<void>();
+    const release = Promise.withResolvers<void>();
+    const importSnapshot = engine.importSnapshot.bind(engine);
+    engine.importSnapshot = async (snapshot) => {
+      importing.resolve();
+      await release.promise;
+      await importSnapshot(snapshot);
+    };
+    const controller = new PlaygroundController({ engine, store: first.store, notify: () => {} });
+    const started = controller.init();
+    await importing.promise;
+    controller.setEditor({ code: "x = 1" });
+    const didSave = await controller.saveNow();
+    const exported = controller.exportDoc();
+    release.resolve();
+    await started;
+
+    expect(didSave).toBe(true);
+    expect(first.store.saved?.doc.editor.code).toBe("x = 1");
+    expect(first.store.saved?.snapshot).toBe(saved.snapshot);
+    expect(first.store.saved?.doc.contracts).toEqual(saved.doc.contracts);
+    expect(exported.contracts).toEqual(saved.doc.contracts);
+  });
+
+  it("saves editor changes with the previous chain until the new snapshot is ready", async () => {
+    const { controller, engine, store } = await setup();
+    await controller.deploy("{}");
+    const previous = store.saved!;
+    const exporting = Promise.withResolvers<void>();
+    const release = Promise.withResolvers<void>();
+    const exportSnapshot = engine.exportSnapshot.bind(engine);
+    engine.exportSnapshot = async () => {
+      exporting.resolve();
+      await release.promise;
+      return exportSnapshot();
+    };
+
+    const called = controller.call("con_demo_token", "transfer", "{}");
+    await exporting.promise;
+    controller.setEditor({ code: "x = 1" });
+    await controller.saveNow();
+    const during = store.saved!;
+    release.resolve();
+    await called;
+
+    expect(during.doc.editor.code).toBe("x = 1");
+    expect(during.snapshot).toBe(previous.snapshot);
+    expect(during.doc.contracts).toEqual(previous.doc.contracts);
+    expect(store.saved?.snapshot).toBe(await exportSnapshot());
+    expect(store.saved?.doc.contracts[0]?.state).toContainEqual(["balances:bob", "25"]);
+    expect(store.saved?.doc.editor.code).toBe("x = 1");
+  });
+
   it("saves the chain snapshot after every change to it", async () => {
     const { controller, engine, store } = await setup();
     const saved = async () => expect(store.saved?.snapshot).toBe(await engine.exportSnapshot());

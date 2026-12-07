@@ -74,6 +74,15 @@ export interface ControllerDeps {
   notify: Notify;
 }
 
+interface ChainCheckpoint {
+  doc: Pick<WorkspaceDoc, "version" | "contracts" | "replay">;
+  snapshot: string | null;
+}
+
+function chainCheckpoint({ version, contracts, replay }: WorkspaceDoc, snapshot: string | null): ChainCheckpoint {
+  return { doc: { version, contracts, replay }, snapshot };
+}
+
 const EDITOR_SAVE_DELAY_MS = 400;
 
 export class PlaygroundController {
@@ -91,7 +100,7 @@ export class PlaygroundController {
     storageAvailable: true,
   };
   private listeners = new Set<() => void>();
-  private snapshot: string | null = null;
+  private checkpoint: ChainCheckpoint | null = null;
   private saveTimer: ReturnType<typeof setTimeout> | null = null;
 
   constructor(private readonly deps: ControllerDeps) {}
@@ -136,16 +145,18 @@ export class PlaygroundController {
   async init(): Promise<void> {
     try {
       const saved = await this.deps.store.load();
+      const snapshot = saved?.snapshot ?? null;
+      this.checkpoint = chainCheckpoint(saved?.doc ?? this.current.doc, snapshot);
       if (saved) this.set({ doc: saved.doc, ui: saved.ui, log: saved.log });
       this.set({ phase: "ready", storageAvailable: this.deps.store.available() });
-      if (saved?.snapshot != null) {
-        await this.deps.engine.importSnapshot(saved.snapshot);
-        this.snapshot = saved.snapshot;
+      if (snapshot !== null) {
+        await this.deps.engine.importSnapshot(snapshot);
       } else if (saved) {
         const contracts = await this.restoreContracts(saved.doc);
         this.set({ doc: { ...this.current.doc, contracts } });
       }
       await this.refresh();
+      this.captureChain(snapshot);
       this.set({ engine: "ready" });
     } catch (error) {
       this.set({ phase: "failed", loadError: errorMessage(error) });
@@ -154,10 +165,13 @@ export class PlaygroundController {
 
   /** Recover from a saved workspace that cannot be loaded: forget it and start over. */
   async startFresh(): Promise<void> {
+    this.cancelSave();
+    this.checkpoint = null;
     await this.deps.store.clear();
     await this.deps.engine.reset();
-    this.snapshot = null;
-    this.set({ doc: defaultWorkspace(), ui: defaultUiPrefs(), log: [], lastRun: null, loadError: null });
+    const doc = defaultWorkspace();
+    this.checkpoint = chainCheckpoint(doc, null);
+    this.set({ doc, ui: defaultUiPrefs(), log: [], lastRun: null, loadError: null });
     await this.refresh();
     this.set({ phase: "ready", engine: "ready" });
   }
@@ -170,11 +184,22 @@ export class PlaygroundController {
     });
   }
 
-  private async persist(withSnapshot: boolean): Promise<void> {
-    if (withSnapshot) this.snapshot = await this.deps.engine.exportSnapshot();
+  private captureChain(snapshot: string | null): void {
+    this.checkpoint = chainCheckpoint({ ...this.current.doc, contracts: this.portableContracts() }, snapshot);
+  }
+
+  private async persistChain(): Promise<void> {
+    this.captureChain(await this.deps.engine.exportSnapshot());
+    await this.persist();
+  }
+
+  private async persist(): Promise<boolean> {
+    const checkpoint = this.checkpoint;
+    if (!checkpoint) return false;
     const { doc, ui, log } = this.current;
-    const saved = await this.deps.store.save({ doc: { ...doc, contracts: this.portableContracts() }, ui, log, snapshot: this.snapshot });
+    const saved = await this.deps.store.save({ doc: { ...doc, ...checkpoint.doc }, ui, log, snapshot: checkpoint.snapshot });
     if (!saved && this.current.storageAvailable) this.set({ storageAvailable: false });
+    return saved;
   }
 
   /**
@@ -210,13 +235,12 @@ export class PlaygroundController {
   /** Save now (Ctrl/Cmd+S); edits are also saved automatically. */
   async saveNow(): Promise<boolean> {
     this.cancelSave();
-    await this.persist(false);
-    return this.current.storageAvailable;
+    return this.persist();
   }
 
   private scheduleSave(): void {
     this.cancelSave();
-    this.saveTimer = setTimeout(() => void this.persist(false), EDITOR_SAVE_DELAY_MS);
+    this.saveTimer = setTimeout(() => void this.persist(), EDITOR_SAVE_DELAY_MS);
   }
 
   private cancelSave(): void {
@@ -263,7 +287,7 @@ export class PlaygroundController {
         this.deps.notify("error", `Deploy failed: ${outcome.error ?? "unknown error"}`);
       }
       await this.refresh();
-      await this.persist(true);
+      await this.persistChain();
       return outcome;
     });
   }
@@ -280,7 +304,7 @@ export class PlaygroundController {
         this.log({ level: "error", action: "execute", message: `${contract}.${fn} failed: ${outcome.error ?? ""}`, detail });
       }
       await this.refresh();
-      await this.persist(true);
+      await this.persistChain();
       return outcome;
     });
   }
@@ -295,7 +319,7 @@ export class PlaygroundController {
     this.set({ doc: { ...this.current.doc, environment, metering } });
     const after = { ...environment, chiLimit: metering.chiLimit, metering: String(metering.enabled) };
     this.log({ level: "info", action: "environment", message: "Environment updated.", detail: summarizeStateChanges(before, after) });
-    await this.persist(false);
+    await this.persist();
     return {};
   }
 
@@ -315,7 +339,7 @@ export class PlaygroundController {
       const after = Object.fromEntries(this.current.state.map((entry) => [entry.key, entry.value]));
       this.log({ level: "success", action: "state_edit", message: "State updated from the editor.", detail: summarizeStateChanges(before, after) });
       this.deps.notify("success", writes.length ? "State updated." : "No changes to save.");
-      await this.persist(true);
+      await this.persistChain();
       return true;
     });
     return result ?? false;
@@ -335,7 +359,7 @@ export class PlaygroundController {
       await this.refresh();
       this.log({ level: "success", action: "remove_contract", message: `Removed ${name}.` });
       this.deps.notify("success", `Removed ${name}.`);
-      await this.persist(true);
+      await this.persistChain();
     });
   }
 
@@ -347,18 +371,18 @@ export class PlaygroundController {
       await this.refresh();
       this.log({ level: "success", action: "reset", message: "Workspace reset: all contracts and state cleared." });
       this.deps.notify("success", "Workspace reset.");
-      await this.persist(true);
+      await this.persistChain();
     });
   }
 
   clearLog(): void {
     this.set({ log: [] });
-    void this.persist(false);
+    void this.persist();
   }
 
   /** The portable workspace (export file, share link). */
   exportDoc(): WorkspaceDoc {
-    return parseWorkspaceDoc({ ...this.current.doc, contracts: this.portableContracts() });
+    return parseWorkspaceDoc({ ...this.current.doc, ...this.checkpoint?.doc });
   }
 
   /**
@@ -383,7 +407,7 @@ export class PlaygroundController {
       await this.refresh();
       this.log({ level: "success", action: "import", message: `Opened the ${origin} (${doc.contracts.length} contracts).` });
       this.deps.notify("success", `Opened the ${origin}.`);
-      await this.persist(true);
+      await this.persistChain();
       return true;
     });
     return result ?? false;
