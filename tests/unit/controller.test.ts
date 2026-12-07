@@ -293,6 +293,8 @@ describe("PlaygroundController", () => {
     };
     const controller = new PlaygroundController({ engine, store: first.store, notify: () => {} });
     const started = controller.init();
+    const earlySave = controller.saveNow();
+    const earlyExport = controller.exportDoc();
     await importing.promise;
     controller.setEditor({ code: "x = 1" });
     const didSave = await controller.saveNow();
@@ -300,6 +302,8 @@ describe("PlaygroundController", () => {
     release.resolve();
     await started;
 
+    expect(await earlySave).toBe(false);
+    expect(earlyExport.contracts).toEqual([]);
     expect(didSave).toBe(true);
     expect(first.store.saved?.doc.editor.code).toBe("x = 1");
     expect(first.store.saved?.snapshot).toBe(saved.snapshot);
@@ -387,12 +391,12 @@ describe("PlaygroundController", () => {
     expect(controller.getState().storageAvailable).toBe(false);
   });
 
-  it("reports a start-up failure", async () => {
+  it.each(["", "x"])("reports a start-up failure for an invalid snapshot (%j)", async (snapshot) => {
     const engine = new ToyEngine();
     engine.importSnapshot = async () => {
       throw new Error("corrupt snapshot");
     };
-    const store = new MemoryStore({ doc: defaultWorkspace(), ui: (await setup()).controller.getState().ui, log: [], snapshot: "x" });
+    const store = new MemoryStore({ doc: defaultWorkspace(), ui: (await setup()).controller.getState().ui, log: [], snapshot });
     const controller = new PlaygroundController({ engine, store, notify: () => {} });
     await controller.init();
     expect(controller.getState()).toMatchObject({ phase: "failed", loadError: "corrupt snapshot" });
