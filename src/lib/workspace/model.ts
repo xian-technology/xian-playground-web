@@ -19,8 +19,8 @@ export const MAX_CONTRACTS = 64;
 export const MAX_STATE_ENTRIES = 10_000;
 export const MAX_REPLAY_STEPS = 512;
 
-const portableLimits = { contracts: MAX_CONTRACTS, entries: MAX_STATE_ENTRIES, steps: MAX_REPLAY_STEPS };
-const localLimits = { contracts: Infinity, entries: Infinity, steps: Infinity };
+const portableLimits = { contracts: MAX_CONTRACTS, entries: MAX_STATE_ENTRIES, steps: MAX_REPLAY_STEPS, allowSystemContracts: false };
+const localLimits = { contracts: Infinity, entries: Infinity, steps: Infinity, allowSystemContracts: true };
 type WorkspaceLimits = typeof portableLimits;
 
 export const DEFAULT_CONTRACT_NAME = "con_demo_token";
@@ -159,7 +159,7 @@ export function parseWorkspaceDoc(input: unknown, { local = false } = {}): Works
     format: WORKSPACE_FORMAT,
     version,
     editor: {
-      code: sourceText(editor.code, "editor.code"),
+      code: local ? string(editor.code, "editor.code") : sourceText(editor.code, "editor.code"),
       contractName: string(editor.contractName, "editor.contractName"),
     },
     environment: parseEnvironment(doc.environment, "environment"),
@@ -180,7 +180,7 @@ function parseContracts(input: unknown, path: string, limits: WorkspaceLimits): 
   return array(input, path, limits.contracts).map((item, index) => {
     const contractPath = `${path}[${index}]`;
     const value = record(item, contractPath);
-    const contract = parseDeployment(value, contractPath);
+    const contract = parseDeployment(value, contractPath, limits);
     if (names.has(contract.name)) throw new TypeError(`Contract ${contract.name} appears twice.`);
     names.add(contract.name);
     return { ...contract, state: parseState(value.state, `${contractPath}.state`, limits.entries) };
@@ -213,7 +213,7 @@ function parseReplayStep(input: unknown, path: string, active: Map<string, Contr
     return { kind: "remove", name };
   }
   if (step.kind !== "deploy") throw new TypeError(`${path} must deploy or remove a contract.`);
-  const contract = parseDeployment(record(step.contract, `${path}.contract`), `${path}.contract`);
+  const contract = parseDeployment(record(step.contract, `${path}.contract`), `${path}.contract`, limits);
   if (!contract.deployment) throw new TypeError(`${path} is missing the original deployment settings.`);
   const before = parseCheckpoint(step.before, `${path}.before`, active, limits.entries);
   active.set(contract.name, contract);
@@ -265,10 +265,8 @@ function sourceText(value: unknown, path: string): string {
   return text;
 }
 
-function parseDeployment(contract: Record_, path: string): ContractDeployment {
+function parseDeployment(contract: Record_, path: string, limits: WorkspaceLimits): ContractDeployment {
   const name = string(contract.name, `${path}.name`);
-  // Imports never use the sys signer exemption: only con_ names travel.
-  if (contractNameError(name, "") !== null) throw new TypeError(`${path} has an invalid contract name.`);
   const constructorKwargs = wireText(contract.constructorKwargs, `${path}.constructorKwargs`);
   const portable: ContractDeployment = {
     name,
@@ -283,6 +281,10 @@ function parseDeployment(contract: Record_, path: string): ContractDeployment {
       metering: parseMetering(deployment.metering, `${deploymentPath}.metering`),
     };
   }
+  const signer = limits.allowSystemContracts && portable.deployment
+    ? portable.deployment.environment.signer
+    : "";
+  if (contractNameError(name, signer) !== null) throw new TypeError(`${path} has an invalid contract name.`);
   return portable;
 }
 

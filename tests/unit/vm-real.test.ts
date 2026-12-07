@@ -1,3 +1,4 @@
+import "fake-indexeddb/auto";
 import { canonicalDecimal as vmCanonicalDecimal, runtimeInfo, VmChain } from "@xian-tech/vm";
 import { describe, expect, it } from "vitest";
 
@@ -9,7 +10,7 @@ import { PlaygroundController } from "@/lib/playground/controller";
 import { stringifyJson } from "@/lib/values/json";
 import { canonicalDecimal } from "@/lib/values/numbers";
 import { DEFAULT_CONTRACT, DEFAULT_ENVIRONMENT, parseWorkspaceDoc } from "@/lib/workspace/model";
-import type { WorkspaceStore } from "@/lib/workspace/persistence";
+import { createWorkspaceStore, type WorkspaceStore } from "@/lib/workspace/persistence";
 
 const env: BlockEnvironment = DEFAULT_ENVIRONMENT;
 const metered: Metering = { enabled: true, chiLimit: "" };
@@ -71,6 +72,32 @@ describe("VmEngine on the real @xian-tech/vm", () => {
     const other = engine();
     await other.importSnapshot(snapshot);
     expect(await other.state()).toEqual(await vm.state());
+  });
+
+  it.each([true, false])("reloads locally deployed system contracts (snapshot: %s)", async (hasSnapshot) => {
+    const store = createWorkspaceStore(`system-contract-reload-${hasSnapshot}`);
+    const first = new PlaygroundController({ engine: engine(), store, notify: () => {} });
+    await first.init();
+    await first.updateEnvironment({ signer: "sys" });
+    first.setEditor({ contractName: "sample_token" });
+    expect(await first.deploy("{}")).toMatchObject({ ok: true });
+    await first.updateEnvironment({ signer: "treasury" });
+    expect(await first.call("sample_token", "transfer", '{"to":"bob","amount":25}')).toMatchObject({ ok: true });
+    expect(() => first.exportDoc()).toThrow(/invalid contract name/);
+    await first.saveNow();
+    if (!hasSnapshot) {
+      const workspace = await store.load();
+      if (!workspace) throw new Error("Expected a saved workspace");
+      await store.save({ ...workspace, snapshot: null });
+    }
+
+    const reloaded = new PlaygroundController({ engine: engine(), store, notify: () => {} });
+    await reloaded.init();
+    expect(await reloaded.call("sample_token", "balance_of", '{"account":"bob"}')).toMatchObject({
+      ok: true,
+      result: "25",
+    });
+    expect(reloaded.getState().doc.contracts.map(({ name }) => name)).toEqual(["sample_token"]);
   });
 
   it("leaves the chain unchanged if a state edit contains an invalid key", async () => {

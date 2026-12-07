@@ -2,7 +2,7 @@ import "fake-indexeddb/auto";
 import { createStore, set } from "idb-keyval";
 import { describe, expect, it, vi } from "vitest";
 
-import { defaultWorkspace } from "@/lib/workspace/model";
+import { defaultWorkspace, MAX_SOURCE_BYTES, parseWorkspaceDoc } from "@/lib/workspace/model";
 import { createWorkspaceStore, defaultUiPrefs, type LocalWorkspace } from "@/lib/workspace/persistence";
 
 const sample = (): LocalWorkspace => ({
@@ -15,9 +15,28 @@ const sample = (): LocalWorkspace => ({
 describe("workspace persistence", () => {
   it("saves and loads the workspace", async () => {
     const store = createWorkspaceStore("db-1");
+    const workspace = sample();
+    workspace.doc.contracts.push({
+      name: workspace.doc.editor.contractName,
+      source: workspace.doc.editor.code,
+      constructorKwargs: "{}",
+      state: [],
+    });
     expect(await store.load()).toBeNull();
-    expect(await store.save(sample())).toBe(true);
-    expect(await store.load()).toEqual(sample());
+    expect(await store.save(workspace)).toBe(true);
+    expect(await store.load()).toEqual(workspace);
+  });
+
+  it("keeps the workspace when a local editor draft exceeds the portable source limit", async () => {
+    const workspace = sample();
+    workspace.doc.editor.code = "é".repeat(MAX_SOURCE_BYTES / 2 + 1);
+    const store = createWorkspaceStore("db-large-draft");
+
+    expect(await store.save(workspace)).toBe(true);
+    const loaded = await store.load();
+    expect(loaded).not.toBeNull();
+    expect(loaded).toEqual(workspace);
+    expect(() => parseWorkspaceDoc(workspace.doc)).toThrow(/editor\.code is too large/);
   });
 
   it("clears the saved workspace", async () => {

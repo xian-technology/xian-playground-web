@@ -8,6 +8,7 @@
  * metadata (`__code__`, `__owner__`, ...).
  */
 
+import { isSystemContract } from "@/lib/contract/names";
 import type { StateEntry, StateWrite } from "@/lib/engine/types";
 import type { ContractDeployment, PortableContract } from "@/lib/workspace/model";
 import { json, parseJson, stringifyJson, type JsonNode } from "@/lib/values/json";
@@ -27,11 +28,15 @@ export const isProtectedKey = (key: string) => key.startsWith("__");
 
 const byText = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
 
-export function groupState(entries: StateEntry[], showProtected: boolean): StateGroup[] {
+export function groupState(
+  entries: StateEntry[],
+  showProtected: boolean,
+  includeContract = (contract: string) => showProtected || !isSystemContract(contract),
+): StateGroup[] {
   const groups = new Map<string, StateGroup["entries"]>();
   for (const entry of entries) {
     const { contract, key } = splitKey(entry.key);
-    if (!showProtected && (isProtectedKey(key) || !contract.startsWith("con_"))) continue;
+    if (!includeContract(contract) || (!showProtected && isProtectedKey(key))) continue;
     const item = { key, value: entry.value };
     const group = groups.get(contract);
     if (group) group.push(item);
@@ -117,7 +122,8 @@ export function restoreWrites(contract: string, state: [string, string][], entri
 }
 
 export function toPortableContracts(meta: ContractDeployment[], entries: StateEntry[]): PortableContract[] {
-  const groups = new Map(groupState(entries, false).map((group) => [group.contract, group.entries]));
+  const names = new Set(meta.map(({ name }) => name));
+  const groups = new Map(groupState(entries, false, (contract) => names.has(contract)).map((group) => [group.contract, group.entries]));
   return meta.map((contract) => ({
     ...contract,
     state: (groups.get(contract.name) ?? []).map(({ key, value }): [string, string] => [key, value]),
