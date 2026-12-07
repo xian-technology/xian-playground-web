@@ -145,7 +145,7 @@ export class PlaygroundController {
   async init(): Promise<void> {
     try {
       const saved = await this.deps.store.load();
-      const snapshot = saved?.snapshot ?? null;
+      let snapshot = saved?.snapshot ?? null;
       this.checkpoint = chainCheckpoint(saved?.doc ?? this.current.doc, snapshot);
       if (saved) this.set({ doc: saved.doc, ui: saved.ui, log: saved.log });
       this.set({ phase: "ready", storageAvailable: this.deps.store.available() });
@@ -153,6 +153,7 @@ export class PlaygroundController {
         await this.deps.engine.importSnapshot(snapshot);
       } else if (saved) {
         const contracts = await this.restoreContracts(saved.doc);
+        snapshot = await this.deps.engine.exportSnapshot();
         this.set({ doc: { ...this.current.doc, contracts } });
       }
       await this.refresh();

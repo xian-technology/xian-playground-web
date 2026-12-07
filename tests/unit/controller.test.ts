@@ -213,12 +213,14 @@ describe("PlaygroundController", () => {
     expect(second.engine.deploys).toEqual([]);
   });
 
-  it("redeploys from the saved document when no snapshot exists", async () => {
+  it("checkpoints the chain restored from a saved document without a snapshot", async () => {
     const first = await setup();
     await first.controller.deploy("{}");
     const saved = { ...first.store.saved!, snapshot: null };
     const second = await setup(saved);
     expect(second.engine.deploys.map((d) => d.name)).toEqual(["con_demo_token"]);
+    expect(await second.controller.saveNow()).toBe(true);
+    expect(second.store.saved?.snapshot).toBe(first.store.saved?.snapshot);
   });
 
   it("removes contracts and resets the workspace", async () => {
