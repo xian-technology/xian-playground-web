@@ -31,6 +31,27 @@ describe("compiler (real @xian-tech/compiler WASM)", () => {
     });
   });
 
+  it("marks a lowering error in the original editor source", () => {
+    const source = [
+      "@export",
+      "def ping():",
+      "    return 1",
+      "",
+      "# The compiler removes this comment.",
+      "",
+      "@export",
+      "def ping():",
+      "    return 2",
+    ].join("\n");
+
+    expect(diagnose("con_sample", source)).toContainEqual(expect.objectContaining({
+      code: "xian.ir.lowering_error",
+      line: 8,
+      column: 1,
+      endLine: 9,
+    }));
+  });
+
   it("returns no diagnostics for a clean contract", () => {
     expect(diagnose("con_demo_token", DEFAULT_CONTRACT)).toEqual([]);
   });
