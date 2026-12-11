@@ -191,20 +191,22 @@ export function useModEnterWithin(container: string, action: () => void): void {
 }
 
 /** Deploy the editor contract; `buildConstructorKwargs` returns wire JSON text or null when the form has errors. */
-export function DeployButton({ buildConstructorKwargs }: { buildConstructorKwargs(): string | null }) {
+export function DeployButton({ checking, buildConstructorKwargs }: { checking: boolean; buildConstructorKwargs(): string | null }) {
   const controller = useController();
   const busy = usePlayground((state) => state.busy);
   const starting = usePlayground((state) => state.engine !== "ready");
+  const disabled = busy !== null || starting || checking;
   const deploy = useCallback(() => {
+    if (disabled) return;
     const constructorKwargs = buildConstructorKwargs();
     if (constructorKwargs === null) toast.error("Check the constructor arguments.");
     else void controller.deploy(constructorKwargs);
-  }, [controller, buildConstructorKwargs]);
+  }, [controller, disabled, buildConstructorKwargs]);
   useModEnterWithin("[data-testid='code-editor']", deploy);
 
   const label = starting ? "Starting VM…" : busy === "deploy" ? "Deploying…" : "Deploy";
   return (
-    <Button size="sm" onClick={deploy} disabled={busy !== null || starting} aria-keyshortcuts="Control+Enter Meta+Enter">
+    <Button size="sm" onClick={deploy} disabled={disabled} aria-keyshortcuts="Control+Enter Meta+Enter">
       {label === "Deploy" ? <Rocket /> : <Loader2 className="animate-spin" />}
       {label}
       <Kbd aria-hidden className="ml-1 hidden bg-primary-foreground/15 text-primary-foreground sm:inline-flex">

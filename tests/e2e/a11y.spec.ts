@@ -26,7 +26,9 @@ for (const scheme of ["light", "dark"] as const) {
 
 test("the main flow works with the keyboard only", async ({ page }) => {
   await openPlayground(page);
-  await page.getByRole("button", { name: "Deploy", exact: true }).focus();
+  const deployButton = page.getByRole("button", { name: "Deploy", exact: true });
+  await expect(deployButton).toBeEnabled();
+  await deployButton.focus();
   await page.keyboard.press("Enter");
   await expectDeployed(page, "con_demo_token");
   await page.getByRole("button", { name: "Maximize Execute contract panel" }).focus();

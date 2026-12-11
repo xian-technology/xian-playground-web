@@ -7,6 +7,8 @@ import TOKEN_IR from "./fixtures/token_ir.json?raw";
 
 import { installDomShims, MemoryEngine, renderWith, startController } from "./support/dom";
 
+const COMPILER_FAILURE_SOURCE = "# compiler failure fixture";
+
 // DOM tests run in Vite's browser mode, which cannot load the compiler's
 // WebAssembly from disk. This stand-in answers with the real compiler's
 // output for known sources (fixtures checked against the compiler in
@@ -18,7 +20,10 @@ vi.mock("@/lib/engine/compiler", async () => {
   const { parseDiagnostics, compilerErrorMessage } = await import("@/lib/engine/compiler-output");
   return {
     compilerErrorMessage,
-    diagnose: (_name: string, source: string) => (source === FLOAT_SOURCE ? parseDiagnostics(floatDiagnostics) : []),
+    diagnose: (_name: string, source: string) => {
+      if (source === COMPILER_FAILURE_SOURCE) throw new Error("Compiler check failed.");
+      return source === FLOAT_SOURCE ? parseDiagnostics(floatDiagnostics) : [];
+    },
     compile: (_name: string, source: string) => ({ source, vmIrJson: source === CONSTRUCTOR_SOURCE ? constructorIr : '{"functions":[]}' }),
   };
 });
@@ -167,6 +172,37 @@ describe("InspectPanel", () => {
 });
 
 describe("EditorPanel", () => {
+  it("waits for the edited contract's constructor before deploying", async () => {
+    const engine = new MemoryEngine();
+    const releaseDeploy = Promise.withResolvers<void>();
+    const runDeploy = engine.deploy.bind(engine);
+    vi.spyOn(engine, "deploy").mockImplementation(async (request) => {
+      await releaseDeploy.promise;
+      return runDeploy(request);
+    });
+    const controller = await startController(engine);
+    const deploy = vi.spyOn(controller, "deploy");
+    renderWith(controller, <EditorPanel />);
+    await screen.findByText("No problems");
+
+    const code = screen.getByLabelText("code");
+    fireEvent.change(code, { target: { value: CONSTRUCTOR_SOURCE } });
+    const button = screen.getByRole("button", { name: "Deploy" });
+    await act(async () => {
+      fireEvent.click(button);
+      fireEvent.keyDown(code, { key: "Enter", ctrlKey: true });
+    });
+    expect(deploy).not.toHaveBeenCalled();
+    expect(button).toHaveProperty("disabled", true);
+
+    fireEvent.change(await screen.findByLabelText("start"), { target: { value: "5" } });
+    await act(async () => fireEvent.keyDown(code, { key: "Enter", ctrlKey: true }));
+    expect(screen.getByRole("button", { name: "Deploying…" })).toHaveProperty("disabled", true);
+    await act(async () => fireEvent.keyDown(code, { key: "Enter", ctrlKey: true }));
+    expect(deploy).toHaveBeenCalledExactlyOnceWith('{"start":5}');
+    await act(async () => releaseDeploy.resolve());
+  });
+
   it("edits code, checks it live and deploys with constructor arguments", async () => {
     const controller = await startController(new MemoryEngine(TOKEN_IR));
     const deploy = vi.spyOn(controller, "deploy");
@@ -197,12 +233,22 @@ describe("EditorPanel", () => {
     expect(problems.closest("[hidden]")).not.toBeNull();
   });
 
+  it("reports a failed compiler check instead of leaving diagnostics pending", async () => {
+    const controller = await startController();
+    renderWith(controller, <EditorPanel />);
+    fireEvent.change(screen.getByLabelText("code"), { target: { value: COMPILER_FAILURE_SOURCE } });
+    const problems = await screen.findByRole("list", { name: "Compiler problems" });
+    expect(problems.textContent).toContain("Compiler check failed.");
+    expect(screen.queryByText("Checking…")).toBeNull();
+  });
+
   it("deploys plain code with Cmd/Ctrl+Enter from the editor and shows a failed deploy", async () => {
     const engine = new MemoryEngine(TOKEN_IR);
     engine.deploy = async () => ({ ok: false, rejected: false, result: null, error: "syntax error", chiUsed: 3, writes: [], events: [] });
     const controller = await startController(engine);
     const deploy = vi.spyOn(controller, "deploy");
     renderWith(controller, <EditorPanel />);
+    await screen.findByText("No problems");
     await act(async () => fireEvent.keyDown(screen.getByLabelText("code"), { key: "Enter", ctrlKey: true }));
     expect(deploy).toHaveBeenCalledWith("{}");
     expect(screen.getByTestId("deploy-status").textContent).toContain("Deploy of con_demo_token failed: syntax error");

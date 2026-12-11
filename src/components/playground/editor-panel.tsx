@@ -103,7 +103,7 @@ export function EditorPanel() {
               setProblemsOpen(true);
             }}
           />
-          <DeployButton buildConstructorKwargs={constructor ? constructorInput.build : noConstructorKwargs} />
+          <DeployButton checking={insight.checking} buildConstructorKwargs={constructor ? constructorInput.build : noConstructorKwargs} />
         </div>
       </footer>
     </Panel>
