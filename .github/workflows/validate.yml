@@ -27,6 +27,13 @@ jobs:
           ref: 431762c021cee448137554a50289665af6f00776
           path: xian-contracting
 
+      - name: Checkout xian-js
+        uses: actions/checkout@v7
+        with:
+          repository: ${{ github.repository_owner }}/xian-js
+          ref: c1dfb4018408c5977ccbbc2568b319eb24961002
+          path: xian-js
+
       - name: Set up Rust
         uses: dtolnay/rust-toolchain@1.100.0
         with:
@@ -47,10 +54,17 @@ jobs:
         with:
           node-version: "24"
           cache: npm
-          cache-dependency-path: xian-playground-web/package-lock.json
+          cache-dependency-path: |
+            xian-playground-web/package-lock.json
+            xian-js/package-lock.json
 
       - name: Build the compiler and VM WebAssembly packages
         run: npm run build:wasm
+
+      - name: Build shared contract argument types
+        run: |
+          npm ci --prefix ../xian-js
+          npm run build:sdk
 
       - name: Install dependencies
         run: npm ci

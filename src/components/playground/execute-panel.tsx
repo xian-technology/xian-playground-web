@@ -9,7 +9,7 @@ import { Kbd } from "@/components/ui/kbd";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
-import type { ContractMethod } from "@/lib/contract/methods";
+import type { ContractMethod } from "@xian-tech/types/contract-arguments";
 import type { ContractView } from "@/lib/playground/controller";
 import { resolveSelection, type Selection } from "@/lib/playground/selection";
 

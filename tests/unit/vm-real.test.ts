@@ -2,13 +2,10 @@ import "fake-indexeddb/auto";
 import { canonicalDecimal as vmCanonicalDecimal, runtimeInfo, VmChain } from "@xian-tech/vm";
 import { describe, expect, it } from "vitest";
 
-import { buildKwargs } from "@/lib/contract/kwargs";
-import { extractMethods } from "@/lib/contract/methods";
+import { buildKwargs, extractMethods, stringifyJson, canonicalDecimal } from "@xian-tech/types/contract-arguments";
 import { VmEngine } from "@/lib/engine/vm-engine";
 import type { BlockEnvironment, Metering } from "@/lib/engine/types";
 import { PlaygroundController } from "@/lib/playground/controller";
-import { stringifyJson } from "@/lib/values/json";
-import { canonicalDecimal } from "@/lib/values/numbers";
 import { DEFAULT_CONTRACT, DEFAULT_ENVIRONMENT, parseWorkspaceDoc } from "@/lib/workspace/model";
 import { createWorkspaceStore, type WorkspaceStore } from "@/lib/workspace/persistence";
 

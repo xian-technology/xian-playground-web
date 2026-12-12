@@ -15,11 +15,13 @@
     "typecheck": "next typegen && tsc --noEmit",
     "test": "vitest run",
     "test:e2e": "playwright test",
-    "coverage": "vitest run --coverage"
+    "coverage": "vitest run --coverage",
+    "build:sdk": "npm --prefix ../xian-js run build --workspace @xian-tech/types"
   },
   "dependencies": {
     "@monaco-editor/react": "^4.7.0",
     "@xian-tech/compiler": "file:../xian-contracting/packages/xian-compiler-core/npm",
+    "@xian-tech/types": "file:../xian-js/packages/types",
     "@xian-tech/vm": "file:../xian-contracting/packages/xian-vm-core/npm",
     "class-variance-authority": "^0.7.1",
     "cn": "^0.5.2",

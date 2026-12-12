@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { parseJson, stringifyJson } from "@/lib/values/json";
-import { sourceJsonToWire, parseWireJson } from "@/lib/values/wire";
+import { parseJson, stringifyJson, sourceJsonToWire, parseWireJson } from "@xian-tech/types/contract-arguments";
 
 const wire = (text: string) => stringifyJson(sourceJsonToWire(text));
 

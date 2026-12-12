@@ -6,17 +6,14 @@
 import "fake-indexeddb/auto";
 import { describe, expect, it } from "vitest";
 
-import { parseField } from "@/lib/contract/kwargs";
-import { extractMethods } from "@/lib/contract/methods";
+import { parseField, extractMethods, parseJson, stringifyJson, sourceJsonToWire } from "@xian-tech/types/contract-arguments";
 import { resolveSelection } from "@/lib/playground/selection";
 import { groupState, splitKey } from "@/lib/playground/state-doc";
 import { describeWire, formatInline } from "@/lib/values/display";
-import { parseJson, stringifyJson } from "@/lib/values/json";
 import { appendLog, MAX_LOG_DETAIL, summarizeStateChanges } from "@/lib/workspace/log";
 import { defaultWorkspace, MAX_SOURCE_BYTES, parseWorkspaceDoc } from "@/lib/workspace/model";
 import { createWorkspaceStore, defaultUiPrefs } from "@/lib/workspace/persistence";
 import { decodeShareFragment, MAX_SHARE_FRAGMENT_CHARS, MAX_SHARE_JSON_BYTES, SHARE_PREFIX } from "@/lib/workspace/share";
-import { sourceJsonToWire } from "@/lib/values/wire";
 
 const field = (type: Parameters<typeof parseField>[0], text: string) => stringifyJson(parseField(type, text));
 

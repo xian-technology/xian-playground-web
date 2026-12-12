@@ -4,9 +4,7 @@
  * them is replaced by something a contract author recognises.
  */
 
-import { parseJson, stringifyJson, type JsonNode } from "./json";
-import { DECIMAL_SCALE } from "./numbers";
-import { parseWireJson } from "./wire";
+import { parseJson, stringifyJson, type JsonNode, DECIMAL_SCALE, parseWireJson } from "@xian-tech/types/contract-arguments";
 
 export type ScalarType =
   | "int"

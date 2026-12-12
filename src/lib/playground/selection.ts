@@ -1,7 +1,7 @@
 /** Which contract and function the panels show, derived from saved preferences. */
 
 import { isSystemContract } from "@/lib/contract/names";
-import type { ContractMethod } from "@/lib/contract/methods";
+import type { ContractMethod } from "@xian-tech/types/contract-arguments";
 
 import type { ContractView } from "./controller";
 

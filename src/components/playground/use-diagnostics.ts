@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 
-import { extractMethods, type ContractMethod } from "@/lib/contract/methods";
+import { extractMethods, type ContractMethod } from "@xian-tech/types/contract-arguments";
 import { compilerErrorMessage, type Diagnostic } from "@/lib/engine/compiler-output";
 
 type Compiler = typeof import("@/lib/engine/compiler");

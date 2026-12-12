@@ -1,8 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { buildKwargs, parseField } from "@/lib/contract/kwargs";
-import type { ContractMethod, MethodParam } from "@/lib/contract/methods";
-import { stringifyJson } from "@/lib/values/json";
+import { buildKwargs, parseField, type ContractMethod, type MethodParam, stringifyJson } from "@xian-tech/types/contract-arguments";
 
 const field = (type: MethodParam["type"], text: string) => stringifyJson(parseField(type, text));
 

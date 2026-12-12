@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { parseJson, stringifyJson, type JsonNode } from "@/lib/values/json";
+import { parseJson, stringifyJson, type JsonNode } from "@xian-tech/types/contract-arguments";
 
 describe("parseJson", () => {
   it("keeps numeric tokens and key order exactly as written", () => {

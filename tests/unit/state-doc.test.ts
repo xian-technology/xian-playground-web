@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { buildStateDocument, groupState, planStateEdit, restoreWrites, toPortableContracts } from "@/lib/playground/state-doc";
-import { stringifyJson } from "@/lib/values/json";
+import { stringifyJson } from "@xian-tech/types/contract-arguments";
 
 const entries = [
   { key: "con_b.v", value: '"x"' },

@@ -5,11 +5,9 @@
  */
 
 import { errorMessage } from "@/lib/errors";
-import { parseField } from "@/lib/contract/kwargs";
-import { extractMethods, type ContractMethods } from "@/lib/contract/methods";
+import { parseField, extractMethods, type ContractMethods, parseInteger } from "@xian-tech/types/contract-arguments";
 import { contractNameError } from "@/lib/contract/names";
 import type { ExecutionOutcome, PlaygroundEngine, StateEntry } from "@/lib/engine/types";
-import { parseInteger } from "@/lib/values/numbers";
 import { appendLog, summarizeStateChanges, type LogEntry, type LogInput } from "@/lib/workspace/log";
 import {
   defaultWorkspace,

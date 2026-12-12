@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 
-import { extractMethods } from "@/lib/contract/methods";
+import { extractMethods } from "@xian-tech/types/contract-arguments";
 
 const IR = readFileSync(new URL("./fixtures/methods_ir.json", import.meta.url), "utf8");
 

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { canonicalDecimal, parseInteger } from "@/lib/values/numbers";
+import { canonicalDecimal, parseInteger } from "@xian-tech/types/contract-arguments";
 
 describe("canonicalDecimal (mirrors xian-numeric canonical_decimal)", () => {
   it("renders exact values at both limits", () => {

@@ -10,7 +10,7 @@ import { MaximizeContext, Panel } from "@/components/playground/panel";
 import { ResultView } from "@/components/playground/result-view";
 import { useKwargs } from "@/components/playground/use-kwargs";
 import { WireValue } from "@/components/playground/wire-value";
-import type { ContractMethod } from "@/lib/contract/methods";
+import type { ContractMethod } from "@xian-tech/types/contract-arguments";
 import type { RunRecord } from "@/lib/playground/controller";
 
 import { installDomShims, renderWith, startController } from "./support/dom";

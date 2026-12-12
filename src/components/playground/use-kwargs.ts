@@ -3,10 +3,7 @@
 import { errorMessage } from "@/lib/errors";
 import { useCallback, useState } from "react";
 
-import { buildKwargs, fieldValue, readField, type FieldValues, type KwargsResult } from "@/lib/contract/kwargs";
-import type { ContractMethod } from "@/lib/contract/methods";
-import { json, stringifyJson } from "@/lib/values/json";
-import { sourceJsonToWire } from "@/lib/values/wire";
+import { buildKwargs, fieldValue, readField, type FieldValues, type KwargsResult, type ContractMethod, json, stringifyJson, sourceJsonToWire } from "@xian-tech/types/contract-arguments";
 
 export type KwargsMode = "form" | "json";
 

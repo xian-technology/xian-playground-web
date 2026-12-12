@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { compile, diagnose } from "@/lib/engine/compiler";
-import { extractMethods } from "@/lib/contract/methods";
+import { extractMethods } from "@xian-tech/types/contract-arguments";
 import { DEFAULT_CONTRACT } from "@/lib/workspace/model";
 
 describe("compiler (real @xian-tech/compiler WASM)", () => {

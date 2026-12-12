@@ -5,7 +5,7 @@ import { FilePenLine, Loader2 } from "lucide-react";
 import { useTheme } from "next-themes";
 import { useCallback, useEffect, useRef, useState, type RefObject } from "react";
 
-import type { ContractMethod } from "@/lib/contract/methods";
+import type { ContractMethod } from "@xian-tech/types/contract-arguments";
 import type { Diagnostic } from "@/lib/engine/compiler";
 
 import { useController, usePlayground } from "./context";

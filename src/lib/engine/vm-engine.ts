@@ -9,10 +9,7 @@
 import { errorMessage } from "@/lib/errors";
 import type { ContractInfo, TxOutcome } from "@xian-tech/vm/types";
 
-import { parseField } from "@/lib/contract/kwargs";
-import { json, parseJson, stringifyJson, type JsonNode } from "@/lib/values/json";
-import { isSafeInteger, parseInteger } from "@/lib/values/numbers";
-import { integerToWire } from "@/lib/values/wire";
+import { parseField, json, parseJson, stringifyJson, type JsonNode, isSafeInteger, parseInteger, integerToWire } from "@xian-tech/types/contract-arguments";
 
 import type {
   BlockEnvironment,

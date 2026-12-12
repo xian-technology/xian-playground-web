@@ -11,8 +11,7 @@
 import { isSystemContract } from "@/lib/contract/names";
 import type { StateEntry, StateWrite } from "@/lib/engine/types";
 import type { ContractDeployment, PortableContract } from "@/lib/workspace/model";
-import { json, parseJson, stringifyJson, type JsonNode } from "@/lib/values/json";
-import { sourceJsonToWire, toWire } from "@/lib/values/wire";
+import { json, parseJson, stringifyJson, type JsonNode, sourceJsonToWire, toWire } from "@xian-tech/types/contract-arguments";
 
 export interface StateGroup {
   contract: string;

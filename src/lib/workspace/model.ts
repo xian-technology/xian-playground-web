@@ -8,7 +8,7 @@
 import { errorMessage } from "@/lib/errors";
 import { contractNameError } from "@/lib/contract/names";
 import type { BlockEnvironment } from "@/lib/engine/types";
-import { parseWireJson } from "@/lib/values/wire";
+import { parseWireJson } from "@xian-tech/types/contract-arguments";
 
 export const WORKSPACE_FORMAT = "xian-playground-workspace";
 export const WORKSPACE_LEGACY_VERSION = 1;

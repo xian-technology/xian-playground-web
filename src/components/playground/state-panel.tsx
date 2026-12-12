@@ -10,7 +10,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import type { StateEntry } from "@/lib/engine/types";
 import { buildStateDocument, groupState, type StateGroup } from "@/lib/playground/state-doc";
-import { stringifyJson } from "@/lib/values/json";
+import { stringifyJson } from "@xian-tech/types/contract-arguments";
 
 import { useController, usePlayground } from "./context";
 import { Panel } from "./panel";

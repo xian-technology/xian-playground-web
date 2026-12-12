@@ -6,8 +6,7 @@ import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
-import { fieldValue, type FieldValues } from "@/lib/contract/kwargs";
-import type { ContractMethod, MethodParam, ParamType } from "@/lib/contract/methods";
+import { fieldValue, type FieldValues, type ContractMethod, type MethodParam, type ParamType } from "@xian-tech/types/contract-arguments";
 import { cn } from "@/lib/utils";
 
 const PLACEHOLDERS: Record<ParamType, string> = {

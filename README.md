@@ -44,16 +44,19 @@ flowchart LR
 
 ## Quick Start
 
-The sibling WebAssembly packages must be present and built:
+Build the sibling WebAssembly packages and the shared contract argument types:
 
 ```text
 xian/
   xian-contracting/          # packages/xian-compiler-core/npm, packages/xian-vm-core/npm
+  xian-js/                   # packages/types
   xian-playground-web/
 ```
 
 ```bash
 npm run build:wasm   # wasm-pack builds of the compiler and the VM (Rust + wasm32 target)
+npm ci --prefix ../xian-js
+npm run build:sdk
 npm ci
 npm run dev          # http://localhost:3000
 ```
