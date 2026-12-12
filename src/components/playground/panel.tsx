@@ -21,6 +21,7 @@ interface PanelProps {
   title: string;
   description: string;
   children: ReactNode;
+  footer?: ReactNode;
 }
 
 /** While `active`, focus the element and call `onRestore` on Escape. */
@@ -41,7 +42,7 @@ function useRestoreOnEscape(ref: RefObject<HTMLElement | null>, active: boolean,
  * panel covers the window (Esc restores it) and the rest of the page becomes
  * inert.
  */
-export function Panel({ id, icon, title, description, children }: PanelProps) {
+export function Panel({ id, icon, title, description, children, footer }: PanelProps) {
   const { maximized, toggle } = useContext(MaximizeContext);
   const isMaximized = maximized === id;
   const ref = useRef<HTMLElement>(null);
@@ -63,7 +64,8 @@ export function Panel({ id, icon, title, description, children }: PanelProps) {
       )}
     >
       <PanelHeader id={id} icon={icon} title={title} description={description} isMaximized={isMaximized} onToggle={restore} />
-      <div className="flex min-h-0 flex-1 flex-col">{children}</div>
+      <div className={cn("flex min-h-0 flex-1 flex-col", footer && "overflow-auto")}>{children}</div>
+      {footer && <footer className="flex shrink-0 flex-wrap items-center gap-2 border-t px-4 py-2.5">{footer}</footer>}
     </section>
   );
 }

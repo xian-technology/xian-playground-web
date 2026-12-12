@@ -25,6 +25,7 @@ const EDITOR_OPTIONS = {
   scrollBeyondLastLine: false,
   wordWrap: "on" as const,
   minimap: { enabled: false },
+  scrollbar: { alwaysConsumeMouseWheel: false },
   lineNumbers: "on" as const,
   renderWhitespace: "selection" as const,
   padding: { top: 12, bottom: 12 },
@@ -83,7 +84,27 @@ export function EditorPanel() {
   }, []);
 
   return (
-    <Panel id="write" icon={FilePenLine} title="Write contract" description="Write a contract, name it con_…, and deploy it to the in-browser chain.">
+    <Panel
+      id="write"
+      icon={FilePenLine}
+      title="Write contract"
+      description="Write a contract, name it con_…, and deploy it to the in-browser chain."
+      footer={(
+        <>
+          <ProblemSummary checking={insight.checking} diagnostics={insight.diagnostics} />
+          <div className="ml-auto flex items-center gap-2">
+            <LintButton
+              diagnostics={insight.diagnostics}
+              onLint={() => {
+                setRevision((value) => value + 1);
+                setProblemsOpen(true);
+              }}
+            />
+            <DeployButton checking={insight.checking} buildConstructorKwargs={constructor ? constructorInput.build : noConstructorKwargs} />
+          </div>
+        </>
+      )}
+    >
       <NameField />
       <CodeEditor onMount={onMount} />
       {constructor && <ConstructorSection constructor={constructor} input={constructorInput} />}
@@ -93,19 +114,6 @@ export function EditorPanel() {
         </Collapsible>
       )}
       <DeployStatus />
-      <footer className="flex flex-wrap items-center gap-2 border-t px-4 py-2.5">
-        <ProblemSummary checking={insight.checking} diagnostics={insight.diagnostics} />
-        <div className="ml-auto flex items-center gap-2">
-          <LintButton
-            diagnostics={insight.diagnostics}
-            onLint={() => {
-              setRevision((value) => value + 1);
-              setProblemsOpen(true);
-            }}
-          />
-          <DeployButton checking={insight.checking} buildConstructorKwargs={constructor ? constructorInput.build : noConstructorKwargs} />
-        </div>
-      </footer>
     </Panel>
   );
 }
@@ -117,7 +125,7 @@ function CodeEditor({ onMount }: { onMount(editor: MonacoEditor): void }) {
   const code = usePlayground((state) => state.doc.editor.code);
   const { resolvedTheme } = useTheme();
   return (
-    <div className="relative min-h-40 flex-1" data-testid="code-editor">
+    <div className="relative min-h-32 flex-1" data-testid="code-editor">
       <Editor
         value={code}
         language="python"

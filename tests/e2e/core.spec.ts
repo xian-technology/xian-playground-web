@@ -90,6 +90,31 @@ test("keeps the environment and activity log chevrons aligned", async ({ page })
   await expect(page.getByText(/Nothing yet/)).toBeVisible();
 });
 
+test("keeps the top panel controls visible on a short desktop viewport", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 640 });
+  await openPlayground(page);
+  await page.getByRole("button", { name: "Examples" }).click();
+  await page.getByRole("menuitem", { name: /Counter/ }).first().click();
+
+  const write = panel(page, "Write contract");
+  const deployButton = write.getByRole("button", { name: "Deploy", exact: true });
+  const start = write.getByLabel("start", { exact: true });
+  await expect(start).toBeVisible();
+  await expect(deployButton).toBeInViewport({ ratio: 1 });
+  const initialHeight = await write.evaluate((element) => element.clientHeight);
+  await page.getByRole("separator", { name: "Resize top and bottom rows" }).press("Home");
+  await expect.poll(() => write.evaluate((element) => element.clientHeight)).toBeLessThan(initialHeight);
+  await expect(deployButton).toBeInViewport({ ratio: 1 });
+  await start.scrollIntoViewIfNeeded();
+  await start.fill("5");
+  await deployButton.click();
+  await expectDeployed(page, "con_counter");
+
+  const inspect = panel(page, "Inspect contract");
+  await expect(inspect.getByRole("button", { name: "Open in editor" })).toBeInViewport({ ratio: 1 });
+  await expect(inspect.getByRole("button", { name: "Remove", exact: true })).toBeInViewport({ ratio: 1 });
+});
+
 test("stops a runaway loop cleanly when metered", async ({ page }) => {
   await openPlayground(page);
   await replaceCode(page, `${DEFAULT_CONTRACT}\n\n@export\ndef spin():\n    i = 0\n    while True:\n        i += 1\n`);

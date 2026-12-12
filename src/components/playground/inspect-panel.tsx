@@ -20,6 +20,7 @@ const VIEWER_OPTIONS = {
   domReadOnly: true,
   automaticLayout: true,
   minimap: { enabled: false },
+  scrollbar: { alwaysConsumeMouseWheel: false },
   scrollBeyondLastLine: false,
   wordWrap: "on" as const,
   fontFamily: "var(--font-geist-mono), ui-monospace, monospace",
@@ -36,7 +37,18 @@ export function InspectPanel() {
   const contract = selection.contract;
 
   return (
-    <Panel id="inspect" icon={FileSearch} title="Inspect contract" description="Read the source and VM IR of a deployed contract.">
+    <Panel
+      id="inspect"
+      icon={FileSearch}
+      title="Inspect contract"
+      description="Read the source and VM IR of a deployed contract."
+      footer={(
+        <>
+          <SystemContractsSwitch hiddenCount={selection.hiddenSystemCount} />
+          <ContractActions contract={contract} />
+        </>
+      )}
+    >
       <div className="flex flex-wrap items-end gap-3 border-b px-4 py-2.5">
         <ContractPicker
           label="Contract"
@@ -61,10 +73,6 @@ export function InspectPanel() {
         </ToggleGroup>
       </div>
       {contract ? <ContractViewer contract={contract} view={ui.inspectView} /> : <NoContracts hiddenSystemCount={selection.hiddenSystemCount} />}
-      <footer className="flex flex-wrap items-center gap-2 border-t px-4 py-2.5">
-        <SystemContractsSwitch hiddenCount={selection.hiddenSystemCount} />
-        <ContractActions contract={contract} />
-      </footer>
     </Panel>
   );
 }
@@ -74,7 +82,7 @@ function ContractViewer({ contract, view }: { contract: ContractView; view: "sou
   const showIr = view === "ir";
   const label = `${contract.name} ${showIr ? "VM IR" : "source"}`;
   return (
-    <div className="relative min-h-40 flex-1" aria-label={label}>
+    <div className="relative min-h-32 flex-1" aria-label={label}>
       <Editor
         key={`${contract.name}-${view}`}
         value={showIr ? prettyWire(contract.vmIrJson) : contract.source}
