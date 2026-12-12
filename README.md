@@ -20,10 +20,10 @@ flowchart LR
   UI --> Share["Share link (#w=...)<br/>Export / Import JSON"]
 ```
 
-- **Compiler**: `@xian-tech/compiler` (`../xian-contracting/packages/xian-compiler-core/npm`)
+- **Compiler**: `@xian-tech/compiler`
   gives live diagnostics in the editor and the compiled VM IR from which the
   call and constructor forms are built.
-- **VM**: `@xian-tech/vm` (`../xian-contracting/packages/xian-vm-core/npm`) is
+- **VM**: `@xian-tech/vm` is
   `xian-vm-core` with an in-memory store. Deploys go through the same
   `submission.submit_contract` path as on chain (the VM compiles the source).
   It runs in a Web Worker: a call that runs too long is stopped, and a VM crash
@@ -44,19 +44,14 @@ flowchart LR
 
 ## Quick Start
 
-Build the sibling WebAssembly packages and the shared contract argument types:
-
-```text
-xian/
-  xian-contracting/          # packages/xian-compiler-core/npm, packages/xian-vm-core/npm
-  xian-js/                   # packages/types
-  xian-playground-web/
-```
+Use Node.js 24.5 or newer. The compiler and shared types come from npm.
+Build the VM from the `vm-wasm-v0.3.1` tag of
+[`xian-contracting`](https://github.com/xian-technology/xian-contracting/tree/vm-wasm-v0.3.1)
+in a sibling directory. Install Rust with the `wasm32-unknown-unknown`
+target, wasm-pack, Clang and llvm-ar. On macOS, use `brew install llvm`.
 
 ```bash
-npm run build:wasm   # wasm-pack builds of the compiler and the VM (Rust + wasm32 target)
-npm ci --prefix ../xian-js
-npm run build:sdk
+npm run build:wasm
 npm ci
 npm run dev          # http://localhost:3000
 ```
@@ -106,11 +101,13 @@ Cloudflare Pages). The app expects to be served from the site root.
 - `tests/unit/` — Vitest; `tests/e2e/` — Playwright.
 - `scripts/serve-static.mjs` — static server for previews and e2e tests.
 
-## Requirements
+## Updating the runtime
 
-- Node.js 24 or newer (Vitest imports the WebAssembly packages natively)
-- For `build:wasm`: Rust with the `wasm32-unknown-unknown` target, `wasm-pack`,
-  Clang and `llvm-ar`. On macOS, install Homebrew LLVM with `brew install llvm`.
+Match `@xian-tech/vm` to the exact `xian-tech-vm-core` version used by the
+target node. Update the source commit in `.github/workflows/validate.yml`
+and the lockfile together. The compiler and shared types are versioned independently.
+Run the unit and browser tests after updating these packages. Verify that
+saved workspaces replay correctly before deploying the static export.
 
 ## Related Docs
 

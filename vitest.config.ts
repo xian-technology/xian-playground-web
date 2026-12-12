@@ -3,16 +3,11 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { defineConfig } from "vitest/config";
 
-// The sibling WebAssembly packages (@xian-tech/compiler, @xian-tech/vm) live
-// outside this repo. In node-environment tests they stay external (Node >= 24
-// imports .wasm natively); DOM tests load them through Vite, which must be
-// allowed to read them.
-const siblings = ["@xian-tech/compiler", "@xian-tech/vm"].map((name) =>
-  realpathSync(fileURLToPath(new URL(`./node_modules/${name}`, import.meta.url))),
-);
+// DOM tests load the locally built WebAssembly VM through Vite.
+const vmPath = realpathSync(fileURLToPath(new URL("./node_modules/@xian-tech/vm", import.meta.url)));
 
 export default defineConfig({
-  server: { fs: { allow: [fileURLToPath(new URL(".", import.meta.url)), ...siblings] } },
+  server: { fs: { allow: [fileURLToPath(new URL(".", import.meta.url)), vmPath] } },
   resolve: {
     // From the working directory, not this file: mutation tools run the suite
     // in a symlinked copy of the repo whose config resolves to the original.
