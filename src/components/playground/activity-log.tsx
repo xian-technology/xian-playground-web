@@ -27,35 +27,35 @@ export function ActivityLog() {
 
   return (
     <section aria-labelledby={`${id}-title`} className="rounded-xl border bg-card shadow-xs">
-      <div className="flex items-center gap-2 pr-3">
-        <button
-          type="button"
-          onClick={() => setOpen((current) => !current)}
-          aria-expanded={open}
-          aria-controls={id}
-          className="flex min-w-0 flex-1 items-start gap-3 rounded-xl px-4 py-3 text-left hover:bg-muted/40 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
-        >
-          <span className="mt-0.5 flex size-7 shrink-0 items-center justify-center rounded-md bg-accent text-accent-foreground">
-            <History className="size-4" aria-hidden />
+      <button
+        type="button"
+        onClick={() => setOpen((current) => !current)}
+        aria-expanded={open}
+        aria-controls={id}
+        className="flex w-full items-start gap-3 rounded-xl px-4 py-3 text-left hover:bg-muted/40 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+      >
+        <span className="mt-0.5 flex size-7 shrink-0 items-center justify-center rounded-md bg-accent text-accent-foreground">
+          <History className="size-4" aria-hidden />
+        </span>
+        <span className="min-w-0 flex-1">
+          <span id={`${id}-title`} className="block text-sm font-semibold">
+            Activity log
           </span>
-          <span className="min-w-0 flex-1">
-            <span id={`${id}-title`} className="block text-sm font-semibold">
-              Activity log
-            </span>
-            <span className="block truncate text-xs text-muted-foreground">
-              {entries.length === 0 ? "Deploys, calls and state changes appear here." : `${entries.length} ${entries.length === 1 ? "entry" : "entries"}, newest first`}
-            </span>
+          <span className="block truncate text-xs text-muted-foreground">
+            {entries.length === 0 ? "Deploys, calls and state changes appear here." : `${entries.length} ${entries.length === 1 ? "entry" : "entries"}, newest first`}
           </span>
-          <ChevronDown className={cn("mt-1 size-4 text-muted-foreground transition-transform", !open && "-rotate-90")} aria-hidden />
-        </button>
-        {open && entries.length > 0 && (
-          <Button variant="ghost" size="sm" onClick={() => controller.clearLog()}>
-            <Trash2 />
-            Clear log
-          </Button>
-        )}
-      </div>
+        </span>
+        <ChevronDown className={cn("mt-1 size-4 text-muted-foreground transition-transform", !open && "-rotate-90")} aria-hidden />
+      </button>
       <div id={id} hidden={!open} className="border-t">
+        {entries.length > 0 && (
+          <div className="flex justify-end border-b px-3 py-1.5">
+            <Button variant="ghost" size="sm" onClick={() => controller.clearLog()}>
+              <Trash2 />
+              Clear log
+            </Button>
+          </div>
+        )}
         {entries.length === 0 ? (
           <p className="px-4 py-4 text-sm text-muted-foreground">Nothing yet. Deploy a contract to get started.</p>
         ) : (

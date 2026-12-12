@@ -69,6 +69,27 @@ test("persists the workspace across reloads", async ({ page }) => {
   await expect(await stateValue(page, "con_demo_token", "balances:treasury")).toContainText("1000");
 });
 
+test("keeps the environment and activity log chevrons aligned", async ({ page }) => {
+  await openPlayground(page);
+  const environment = page.getByRole("button", { name: /Execution environment/ });
+  const activityLog = page.getByRole("button", { name: /Activity log/ });
+  const chevronRight = (trigger: typeof environment) =>
+    trigger.locator(".lucide-chevron-down").evaluate((icon) => icon.getBoundingClientRect().right);
+  const measureMisalignment = async () =>
+    Math.abs((await chevronRight(environment)) - (await chevronRight(activityLog)));
+
+  expect(await measureMisalignment()).toBeLessThan(0.5);
+
+  await deploy(page);
+  await expectDeployed(page, "con_demo_token");
+  await activityLog.click();
+  const clearLog = page.getByRole("button", { name: "Clear log" });
+  await expect(clearLog).toBeVisible();
+  await expect.poll(measureMisalignment).toBeLessThan(0.5);
+  await clearLog.click();
+  await expect(page.getByText(/Nothing yet/)).toBeVisible();
+});
+
 test("stops a runaway loop cleanly when metered", async ({ page }) => {
   await openPlayground(page);
   await replaceCode(page, `${DEFAULT_CONTRACT}\n\n@export\ndef spin():\n    i = 0\n    while True:\n        i += 1\n`);
