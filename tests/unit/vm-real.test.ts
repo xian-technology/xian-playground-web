@@ -71,6 +71,21 @@ describe("VmEngine on the real @xian-tech/vm", () => {
     expect(await other.state()).toEqual(await vm.state());
   });
 
+  it("refuses a portable export that would drop a factory-created contract", async () => {
+    const first = workspace();
+    await first.init();
+    first.setEditor({
+      contractName: "con_factory",
+      code: 'import submission\n@export\ndef spawn(code: str):\n    submission.submit_contract(name="con_child", code=code)\n',
+    });
+    expect(await first.deploy("{}")).toMatchObject({ ok: true });
+    expect(first.exportDoc().contracts.map(({ name }) => name)).toEqual(["con_factory"]);
+    const kwargs = JSON.stringify({ code: "@export\ndef read():\n    return 17\n" });
+    expect(await first.call("con_factory", "spawn", kwargs)).toMatchObject({ ok: true });
+    expect(() => first.exportDoc()).toThrow(/con_child/);
+    expect(await first.call("con_child", "read", "{}")).toMatchObject({ ok: true, result: "17" });
+  });
+
   it.each([true, false])("reloads locally deployed system contracts (snapshot: %s)", async (hasSnapshot) => {
     const store = createWorkspaceStore(`system-contract-reload-${hasSnapshot}`);
     const first = new PlaygroundController({ engine: engine(), store, notify: () => {} });

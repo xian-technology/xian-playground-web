@@ -381,7 +381,16 @@ export class PlaygroundController {
 
   /** The portable workspace (export file, share link). */
   exportDoc(): WorkspaceDoc {
-    return parseWorkspaceDoc({ ...this.current.doc, ...this.checkpoint?.doc });
+    const doc = parseWorkspaceDoc({ ...this.current.doc, ...this.checkpoint?.doc });
+    // The VM snapshot includes contracts created inside a call. Portable
+    // history only records deployments made through the editor.
+    const recorded = new Set(doc.contracts.map(({ name }) => name));
+    recorded.add("submission");
+    const missing = this.current.contracts.find(({ name }) => !recorded.has(name));
+    if (missing) {
+      throw new Error(`Cannot export or share this workspace. The deployment of ${missing.name} has no replay record. Save its source and state separately.`);
+    }
+    return doc;
   }
 
   /**

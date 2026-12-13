@@ -41,6 +41,9 @@ flowchart LR
   deployment settings, and public state. Imports recompile contracts from source
   and restore the public state recorded before each constructor. The export can
   include earlier state and source for contracts that were later removed.
+  A contract created by a factory call has no editor deployment record. It
+  stays in the local VM snapshot. The playground blocks portable export and
+  sharing while such a contract is present to prevent silent data loss.
 
 ## Quick Start
 
