@@ -28,9 +28,8 @@
 - No public RPC endpoints or public chain IDs in defaults.
 
 ## Validation
-- Use Node.js 24.5 or newer. Run `npm run build:wasm` with the matching
-  `../xian-contracting` checkout and toolchain described in the README,
-  then `npm ci`. Keep the VM source pin in CI aligned with the lockfile.
+- Use Node.js 24.5 or newer and run `npm ci`. Keep the published VM
+  pinned to an exact version in `package.json` and `package-lock.json`.
 - `npm run lint`, `npm run typecheck`, `npm test`, `npm run build`,
   `npm run test:e2e` (after `npx playwright install chromium`).
 

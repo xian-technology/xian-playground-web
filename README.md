@@ -47,14 +47,10 @@ flowchart LR
 
 ## Quick Start
 
-Use Node.js 24.5 or newer. The compiler and shared types come from npm.
-Build the VM from the `vm-core-v0.3.2` tag of
-[`xian-contracting`](https://github.com/xian-technology/xian-contracting/tree/vm-core-v0.3.2)
-in a sibling directory. Install Rust with the `wasm32-unknown-unknown`
-target, wasm-pack, Clang and llvm-ar. On macOS, use `brew install llvm`.
+Use Node.js 24.5 or newer. The lockfile pins the published npm packages
+for the WebAssembly VM, compiler and shared types.
 
 ```bash
-npm run build:wasm
 npm ci
 npm run dev          # http://localhost:3000
 ```
@@ -107,8 +103,9 @@ Cloudflare Pages). The app expects to be served from the site root.
 ## Updating the runtime
 
 Match `@xian-tech/vm` to the exact `xian-tech-vm-core` version used by the
-target node. Update the source commit in `.github/workflows/validate.yml`
-and the lockfile together. The compiler and shared types are versioned independently.
+target node. Use `npm install --save-exact @xian-tech/vm@<version>` and
+commit both `package.json` and `package-lock.json`. The compiler and shared
+types are versioned independently.
 Run the unit and browser tests after updating these packages. Verify that
 saved workspaces replay correctly before deploying the static export.
 

@@ -1,13 +1,7 @@
-import { realpathSync } from "node:fs";
 import { join } from "node:path";
-import { fileURLToPath } from "node:url";
 import { defineConfig } from "vitest/config";
 
-// DOM tests load the locally built WebAssembly VM through Vite.
-const vmPath = realpathSync(fileURLToPath(new URL("./node_modules/@xian-tech/vm", import.meta.url)));
-
 export default defineConfig({
-  server: { fs: { allow: [fileURLToPath(new URL(".", import.meta.url)), vmPath] } },
   resolve: {
     // From the working directory, not this file: mutation tools run the suite
     // in a symlinked copy of the repo whose config resolves to the original.

@@ -11,46 +11,15 @@ on:
 jobs:
   validate:
     runs-on: ubuntu-latest
-    defaults:
-      run:
-        working-directory: xian-playground-web
     steps:
       - name: Checkout repository
         uses: actions/checkout@v7
-        with:
-          path: xian-playground-web
-
-      - name: Checkout xian-contracting
-        uses: actions/checkout@v7
-        with:
-          repository: ${{ github.repository_owner }}/xian-contracting
-          ref: 2de5ad8e76eeba06526b7cdc9c60eb30d76ac3ad # vm-core-v0.3.2
-          path: xian-contracting
-
-      - name: Set up Rust
-        uses: dtolnay/rust-toolchain@1.100.0
-        with:
-          targets: wasm32-unknown-unknown
-
-      - name: Install the WebAssembly C toolchain
-        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends clang llvm
-
-      - name: Install wasm-pack
-        run: |
-          if ! command -v wasm-pack >/dev/null 2>&1; then
-            cargo install wasm-pack --version 0.14.0 --locked
-          fi
-          wasm-pack --version
 
       - name: Set up Node.js
         uses: actions/setup-node@v6
         with:
           node-version: "24"
           cache: npm
-          cache-dependency-path: xian-playground-web/package-lock.json
-
-      - name: Build the WebAssembly VM
-        run: npm run build:wasm
 
       - name: Install dependencies
         run: npm ci
@@ -81,5 +50,5 @@ jobs:
         uses: actions/upload-artifact@v7
         with:
           name: playwright-report
-          path: xian-playground-web/test-results
+          path: test-results
           retention-days: 7
