@@ -26,7 +26,7 @@ function workspace() {
 describe("VmEngine on the real @xian-tech/vm", () => {
   it("loads the browser VM with the current proof hosts", () => {
     expect(JSON.parse(runtimeInfo())).toMatchObject({
-      execution_revision: "xvm-execution-17",
+      execution_revision: "xvm-execution-20",
       compiler_admission_revision: "xian-admission-9",
       zk: false,
       matrict: true,

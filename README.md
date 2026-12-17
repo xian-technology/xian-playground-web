@@ -48,8 +48,8 @@ flowchart LR
 ## Quick Start
 
 Use Node.js 24.5 or newer. The compiler and shared types come from npm.
-Build the VM from the `vm-wasm-v0.3.1` tag of
-[`xian-contracting`](https://github.com/xian-technology/xian-contracting/tree/vm-wasm-v0.3.1)
+Build the VM from the `vm-core-v0.3.2` tag of
+[`xian-contracting`](https://github.com/xian-technology/xian-contracting/tree/vm-core-v0.3.2)
 in a sibling directory. Install Rust with the `wasm32-unknown-unknown`
 target, wasm-pack, Clang and llvm-ar. On macOS, use `brew install llvm`.
 
