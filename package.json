@@ -16,9 +16,9 @@
   },
   "dependencies": {
     "@monaco-editor/react": "^4.7.0",
-    "@xian-tech/compiler": "0.3.1",
-    "@xian-tech/types": "0.5.1",
-    "@xian-tech/vm": "0.3.2",
+    "@xian-tech/compiler": "0.3.2",
+    "@xian-tech/types": "0.6.0",
+    "@xian-tech/vm": "0.3.3",
     "class-variance-authority": "^0.7.1",
     "cn": "^0.5.2",
     "geist": "^1.9.2",
