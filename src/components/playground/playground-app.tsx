@@ -17,6 +17,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { ResizableHandle, ResizablePanel, ResizablePanelGroup } from "@/components/ui/resizable";
 import { createBrowserEngine } from "@/lib/engine/create-engine";
+import { typeCommasAsPoints } from "@/lib/decimal-input";
 import { errorMessage } from "@/lib/errors";
 import { PlaygroundController } from "@/lib/playground/controller";
 import type { WorkspaceDoc } from "@/lib/workspace/model";
@@ -32,6 +33,8 @@ import { ExecutePanel } from "./execute-panel";
 import { InspectPanel } from "./inspect-panel";
 import { MaximizeContext, type PanelId } from "./panel";
 import { StatePanel } from "./state-panel";
+
+typeCommasAsPoints(document);
 
 interface PendingDoc {
   doc: WorkspaceDoc;
