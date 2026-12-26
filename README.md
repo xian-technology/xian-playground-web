@@ -56,6 +56,7 @@ npm run serve        # serves out/ on http://127.0.0.1:3210
 
 There is one workspace per browser, kept in IndexedDB: the editor, the environment, the
 activity log and a chain snapshot. Without storage the app works for the current tab.
+A tab never saves over a workspace that another tab saved: it asks which one to keep.
 
 Share links put the workspace in the URL fragment, compressed and limited in size. A
 shared or exported workspace carries contract source, deployment settings and public

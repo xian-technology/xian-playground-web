@@ -9,6 +9,7 @@ import TOKEN_IR from "./fixtures/token_ir.json?raw";
 import { installDomShims, MemoryEngine } from "./support/dom";
 
 const engines: MemoryEngine[] = [];
+const otherTab = vi.hoisted(() => ({ saved: false }));
 vi.mock("@/lib/engine/create-engine", () => ({
   createBrowserEngine: () => {
     const engine = new MemoryEngine(TOKEN_IR);
@@ -23,7 +24,12 @@ vi.mock("@/lib/workspace/persistence", async (importActual) => {
     ...actual,
     createWorkspaceStore: () => ({
       load: async () => saved,
-      save: async (workspace: unknown) => ((saved = workspace), true),
+      save: async (workspace: unknown, overwrite = false) => {
+        if (otherTab.saved && !overwrite) return "elsewhere";
+        otherTab.saved = false;
+        saved = workspace;
+        return "saved";
+      },
       clear: async () => void (saved = null),
       available: () => true,
     }),
@@ -61,6 +67,18 @@ describe("PlaygroundApp", () => {
     await waitFor(() => expect(screen.queryByText(/Starting the Xian VM/)).toBeNull());
     await act(async () => fireEvent.keyDown(window, { key: "s", metaKey: true }));
     await waitFor(() => expect(toast.success).toHaveBeenCalledWith("Saved in this browser."));
+  });
+
+  it("says when another tab saved another workspace and lets the user keep this one", async () => {
+    renderApp();
+    await waitFor(() => expect(screen.queryByText(/Starting the Xian VM/)).toBeNull());
+    otherTab.saved = true;
+    await act(async () => fireEvent.keyDown(window, { key: "s", metaKey: true }));
+    await screen.findByText(/Another tab saved a different workspace/);
+    expect(toast.success).not.toHaveBeenCalled();
+    expect(screen.getByRole("button", { name: "Load that one" })).toBeTruthy();
+    await act(async () => fireEvent.click(screen.getByRole("button", { name: "Keep this one" })));
+    await waitFor(() => expect(screen.queryByText(/Another tab saved/)).toBeNull());
   });
 
   it("asks before opening a share link and then restores it", async () => {

@@ -16,7 +16,7 @@ const engine = () => new VmEngine({ createChain: () => new VmChain(), importChai
 function workspace() {
   const store: WorkspaceStore = {
     load: async () => null,
-    save: async () => true,
+    save: async () => "saved",
     clear: async () => {},
     available: () => true,
   };

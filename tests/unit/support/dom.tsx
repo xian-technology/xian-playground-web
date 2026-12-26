@@ -5,7 +5,7 @@ import { ControllerContext } from "@/components/playground/context";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import type { CallRequest, DeployRequest, ExecutionOutcome, PlaygroundEngine, StateEntry, StateWrite } from "@/lib/engine/types";
 import { PlaygroundController, type Notify } from "@/lib/playground/controller";
-import type { LocalWorkspace, WorkspaceStore } from "@/lib/workspace/persistence";
+import type { LocalWorkspace, SaveOutcome, WorkspaceStore } from "@/lib/workspace/persistence";
 
 /** jsdom lacks a few browser APIs Radix and the layout use. */
 export function installDomShims(): void {
@@ -70,9 +70,9 @@ export class MemoryStore implements WorkspaceStore {
   async load() {
     return this.saved;
   }
-  async save(workspace: LocalWorkspace) {
+  async save(workspace: LocalWorkspace): Promise<SaveOutcome> {
     this.saved = workspace;
-    return true;
+    return "saved";
   }
   async clear() {
     this.saved = null;

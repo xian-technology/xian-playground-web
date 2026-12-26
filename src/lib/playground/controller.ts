@@ -23,7 +23,7 @@ import {
   type WorkspaceDoc,
   type WorkspaceReplay,
 } from "@/lib/workspace/model";
-import { defaultUiPrefs, type UiPrefs, type WorkspaceStore } from "@/lib/workspace/persistence";
+import { defaultUiPrefs, type SaveOutcome, type UiPrefs, type WorkspaceStore } from "@/lib/workspace/persistence";
 
 import { planStateEdit, restoreWrites, toPortableContracts } from "./state-doc";
 
@@ -62,6 +62,8 @@ export interface PlaygroundState {
   lastRun: RunRecord | null;
   busy: Busy;
   storageAvailable: boolean;
+  /** Another tab saved its workspace, so nothing is saved here until the user picks one. */
+  savedElsewhere: boolean;
 }
 
 export type Notify = (level: "success" | "info" | "warning" | "error", message: string) => void;
@@ -96,6 +98,7 @@ export class PlaygroundController {
     lastRun: null,
     busy: null,
     storageAvailable: true,
+    savedElsewhere: false,
   };
   private listeners = new Set<() => void>();
   private checkpoint: ChainCheckpoint | null = null;
@@ -192,13 +195,15 @@ export class PlaygroundController {
     await this.persist();
   }
 
-  private async persist(): Promise<boolean> {
+  private async persist(overwrite = false): Promise<SaveOutcome> {
     const checkpoint = this.checkpoint;
-    if (!checkpoint) return false;
+    if (!checkpoint) return "blocked";
     const { doc, ui, log } = this.current;
-    const saved = await this.deps.store.save({ doc: { ...doc, ...checkpoint.doc }, ui, log, snapshot: checkpoint.snapshot });
-    if (!saved && this.current.storageAvailable) this.set({ storageAvailable: false });
-    return saved;
+    const outcome = await this.deps.store.save({ doc: { ...doc, ...checkpoint.doc }, ui, log, snapshot: checkpoint.snapshot }, overwrite);
+    if (outcome === "blocked" && this.current.storageAvailable) this.set({ storageAvailable: false });
+    const savedElsewhere = outcome === "elsewhere";
+    if (savedElsewhere !== this.current.savedElsewhere) this.set({ savedElsewhere });
+    return outcome;
   }
 
   /**
@@ -232,9 +237,15 @@ export class PlaygroundController {
   }
 
   /** Save now (Ctrl/Cmd+S); edits are also saved automatically. */
-  async saveNow(): Promise<boolean> {
+  async saveNow(): Promise<SaveOutcome> {
     this.cancelSave();
     return this.persist();
+  }
+
+  /** Save this tab's workspace over the one another tab saved. */
+  async keepThisWorkspace(): Promise<void> {
+    this.cancelSave();
+    await this.persist(true);
   }
 
   private scheduleSave(): void {

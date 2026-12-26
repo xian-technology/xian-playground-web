@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import type { CallRequest, DeployRequest, ExecutionOutcome, PlaygroundEngine, StateEntry, StateWrite } from "@/lib/engine/types";
 import { PlaygroundController, type Notify } from "@/lib/playground/controller";
 import { defaultWorkspace, type WorkspaceDoc } from "@/lib/workspace/model";
-import type { LocalWorkspace, WorkspaceStore } from "@/lib/workspace/persistence";
+import type { LocalWorkspace, SaveOutcome, WorkspaceStore } from "@/lib/workspace/persistence";
 
 const IR = JSON.stringify({ functions: [{ name: "transfer", visibility: "export", docstring: null, parameters: [] }] });
 
@@ -68,9 +68,9 @@ class MemoryStore implements WorkspaceStore {
   async load() {
     return this.saved;
   }
-  async save(workspace: LocalWorkspace) {
+  async save(workspace: LocalWorkspace): Promise<SaveOutcome> {
     this.saved = structuredClone(workspace);
-    return true;
+    return "saved";
   }
   async clear() {
     this.saved = null;
@@ -219,7 +219,7 @@ describe("PlaygroundController", () => {
     const saved = { ...first.store.saved!, snapshot: null };
     const second = await setup(saved);
     expect(second.engine.deploys.map((d) => d.name)).toEqual(["con_demo_token"]);
-    expect(await second.controller.saveNow()).toBe(true);
+    expect(await second.controller.saveNow()).toBe("saved");
     expect(second.store.saved?.snapshot).toBe(first.store.saved?.snapshot);
   });
 
@@ -304,9 +304,9 @@ describe("PlaygroundController", () => {
     release.resolve();
     await started;
 
-    expect(await earlySave).toBe(false);
+    expect(await earlySave).toBe("blocked");
     expect(earlyExport.contracts).toEqual([]);
-    expect(didSave).toBe(true);
+    expect(didSave).toBe("saved");
     expect(first.store.saved?.doc.editor.code).toBe("x = 1");
     expect(first.store.saved?.snapshot).toBe(saved.snapshot);
     expect(first.store.saved?.doc.contracts).toEqual(saved.doc.contracts);
@@ -388,9 +388,24 @@ describe("PlaygroundController", () => {
 
   it("notices when the browser refuses to save", async () => {
     const { controller, store } = await setup();
-    store.save = async () => false;
-    expect(await controller.saveNow()).toBe(false);
+    store.save = async () => "blocked";
+    expect(await controller.saveNow()).toBe("blocked");
     expect(controller.getState().storageAvailable).toBe(false);
+  });
+
+  it("keeps working without saving after another tab saved, until told which one to keep", async () => {
+    const { controller, store } = await setup();
+    const overwrites: boolean[] = [];
+    store.save = async (_workspace, overwrite = false) => {
+      overwrites.push(overwrite);
+      return overwrite ? "saved" : "elsewhere";
+    };
+    await controller.deploy("{}");
+    expect(controller.getState()).toMatchObject({ savedElsewhere: true, storageAvailable: true });
+    expect(controller.getState().contracts).toHaveLength(1);
+    await controller.keepThisWorkspace();
+    expect(controller.getState().savedElsewhere).toBe(false);
+    expect(overwrites).toEqual([false, true]);
   });
 
   it.each(["", "x"])("reports a start-up failure for an invalid snapshot (%j)", async (snapshot) => {

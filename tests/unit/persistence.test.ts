@@ -23,7 +23,7 @@ describe("workspace persistence", () => {
       state: [],
     });
     expect(await store.load()).toBeNull();
-    expect(await store.save(workspace)).toBe(true);
+    expect(await store.save(workspace)).toBe("saved");
     expect(await store.load()).toEqual(workspace);
   });
 
@@ -32,7 +32,7 @@ describe("workspace persistence", () => {
     workspace.doc.editor.code = "é".repeat(MAX_SOURCE_BYTES / 2 + 1);
     const store = createWorkspaceStore("db-large-draft");
 
-    expect(await store.save(workspace)).toBe(true);
+    expect(await store.save(workspace)).toBe("saved");
     const loaded = await store.load();
     expect(loaded).not.toBeNull();
     expect(loaded).toEqual(workspace);
@@ -54,7 +54,7 @@ describe("workspace persistence", () => {
 
     const workspace = sample();
     const doc = { ...workspace.doc, version: 2 as const, replay: { baseline: [], steps: [] } };
-    expect(await store.save({ ...workspace, doc })).toBe(true);
+    expect(await store.save({ ...workspace, doc })).toBe("saved");
     expect(await store.load()).toEqual({ ...workspace, doc });
 
     await store.clear();
@@ -75,12 +75,42 @@ describe("workspace persistence", () => {
     expect(loaded?.ui.showProtectedKeys).toBe(false);
   });
 
+  it("never replaces what another tab saved unless asked to", async () => {
+    const [first, second] = [createWorkspaceStore("db-tabs"), createWorkspaceStore("db-tabs")];
+    await first.load();
+    await second.load();
+    const theirs = { ...sample(), snapshot: "theirs" };
+    const mine = { ...sample(), snapshot: "mine" };
+    expect(await Promise.all([second.save(theirs), second.save(theirs)])).toEqual(["saved", "saved"]);
+
+    expect(await first.save(mine)).toBe("elsewhere");
+    expect(await first.save(mine)).toBe("elsewhere");
+    expect(await first.load()).toEqual(theirs);
+
+    // The first tab has seen it now, and the second has not seen the next save.
+    expect(await first.save(mine)).toBe("saved");
+    expect(await second.save(theirs)).toBe("elsewhere");
+    expect(await second.save(theirs, true)).toBe("saved");
+    expect(await second.save(theirs)).toBe("saved");
+    expect(await first.save(mine)).toBe("elsewhere");
+
+    await second.clear();
+    expect(await first.save(mine)).toBe("saved");
+  });
+
+  it("goes on from a workspace saved by an earlier version", async () => {
+    await set("workspace-v2", sample(), createStore("db-earlier", "workspace"));
+    const store = createWorkspaceStore("db-earlier");
+    await store.load();
+    expect(await store.save(sample())).toBe("saved");
+  });
+
   it("keeps working when the browser blocks storage", async () => {
     const spy = vi.spyOn(indexedDB, "open").mockImplementation(() => {
       throw new DOMException("blocked", "SecurityError");
     });
     const store = createWorkspaceStore("db-4");
-    expect(await store.save(sample())).toBe(false);
+    expect(await store.save(sample())).toBe("blocked");
     expect(await store.load()).toBeNull();
     expect(store.available()).toBe(false);
     await expect(store.clear()).resolves.toBeUndefined();

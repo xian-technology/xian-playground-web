@@ -142,3 +142,22 @@ test("stops an unmetered runaway loop and keeps the chain", async ({ page }) => 
   const balance = await run(page, { account: "treasury" });
   await expect(balance.getByTestId("return-value")).toContainText("1000");
 });
+
+test("asks which workspace to keep when two tabs are open", async ({ page, context }) => {
+  await openPlayground(page);
+  const other = await context.newPage();
+  await openPlayground(other);
+  await setEnvironment(other, "Signer", "other-tab");
+  await setEnvironment(page, "Signer", "this-tab");
+  const notice = page.getByText(/Another tab saved a different workspace/);
+  await expect(notice).toBeVisible();
+
+  await page.getByRole("button", { name: "Keep this one" }).click();
+  await expect(notice).toBeHidden();
+  await setEnvironment(other, "Signer", "other-again");
+  await other.getByRole("button", { name: "Load that one" }).click();
+  await expect(other.getByRole("button", { name: "Deploy", exact: true })).toBeVisible();
+  const toggle = other.locator("#environment").getByRole("button", { name: /Execution environment/ });
+  if ((await toggle.getAttribute("aria-expanded")) !== "true") await toggle.click();
+  await expect(other.locator("#environment").getByLabel("Signer", { exact: true })).toHaveValue("this-tab");
+});

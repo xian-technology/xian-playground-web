@@ -4,7 +4,7 @@
  * guarded and the playground keeps working in memory.
  */
 
-import { createStore, del, get, set, type UseStore } from "idb-keyval";
+import { createStore, del, get, update, type UseStore } from "idb-keyval";
 
 import type { LogEntry } from "./log";
 import { parseWorkspaceDoc, type WorkspaceDoc } from "./model";
@@ -26,15 +26,22 @@ export interface LocalWorkspace {
   snapshot: string | null;
 }
 
+/** "blocked": the browser refuses storage. "elsewhere": another tab saved a workspace this tab has not loaded. */
+export type SaveOutcome = "saved" | "blocked" | "elsewhere";
+
 export interface WorkspaceStore {
   load(): Promise<LocalWorkspace | null>;
-  save(workspace: LocalWorkspace): Promise<boolean>;
+  /** Leaves another tab's workspace alone unless `overwrite` is set. */
+  save(workspace: LocalWorkspace, overwrite?: boolean): Promise<SaveOutcome>;
   clear(): Promise<void>;
   /** False once the browser refused storage. */
   available(): boolean;
 }
 
 const KEY = "workspace-v2";
+
+/** Every save gets its own mark, which tells a tab whether the stored workspace is one it knows. */
+type StoredWorkspace = LocalWorkspace & { mark?: string };
 
 export function defaultUiPrefs(): UiPrefs {
   return {
@@ -50,6 +57,8 @@ export function defaultUiPrefs(): UiPrefs {
 export function createWorkspaceStore(databaseName = "xian-playground"): WorkspaceStore {
   let store: UseStore | null = null;
   let ok = true;
+  // Saved by this tab or loaded into it. Workspaces of earlier versions have no mark.
+  const known = new Set<string | undefined>([undefined]);
   const idb = (): UseStore => (store ??= createStore(databaseName, "workspace"));
   const guard = async <T,>(action: () => Promise<T>, fallback: T): Promise<T> => {
     try {
@@ -60,8 +69,31 @@ export function createWorkspaceStore(databaseName = "xian-playground"): Workspac
     }
   };
   return {
-    load: () => guard(async () => parseLocal(await get(KEY, idb())), null),
-    save: (workspace) => guard(async () => (await set(KEY, workspace, idb()), true), false),
+    load: () =>
+      guard(async () => {
+        const stored = await get<StoredWorkspace>(KEY, idb());
+        known.add(stored?.mark);
+        return parseLocal(stored);
+      }, null),
+    save: (workspace, overwrite = false) =>
+      guard<SaveOutcome>(async () => {
+        let outcome: SaveOutcome = "saved";
+        const mark = `${Date.now()}-${Math.random()}`;
+        // One transaction, so that no other tab can save between the check and the write.
+        await update<StoredWorkspace>(
+          KEY,
+          (stored) => {
+            if (stored && !overwrite && !known.has(stored.mark)) {
+              outcome = "elsewhere";
+              return stored;
+            }
+            known.add(mark);
+            return { ...workspace, mark };
+          },
+          idb(),
+        );
+        return outcome;
+      }, "blocked"),
     clear: () => guard(() => del(KEY, idb()), undefined),
     available: () => ok,
   };

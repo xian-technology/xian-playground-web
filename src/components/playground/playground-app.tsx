@@ -93,8 +93,9 @@ function useSaveShortcut(controller: PlaygroundController): void {
       if (!(event.metaKey || event.ctrlKey) || event.key.toLowerCase() !== "s") return;
       event.preventDefault();
       if (controller.getState().phase !== "ready") return;
-      if (await controller.saveNow()) toast.success("Saved in this browser.");
-      else toast.warning("This browser blocks storage, so nothing could be saved.");
+      const outcome = await controller.saveNow();
+      if (outcome === "saved") toast.success("Saved in this browser.");
+      if (outcome === "blocked") toast.warning("This browser blocks storage, so nothing could be saved.");
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
@@ -117,6 +118,7 @@ function Shell({ onOpenDoc }: { onOpenDoc(doc: WorkspaceDoc, origin: "file"): vo
           <AppHeader onOpenDoc={onOpenDoc} />
           <EngineNotice />
           <StorageNotice />
+          <OtherTabNotice />
         </div>
         <main className="mx-auto grid w-full max-w-[1600px] flex-1 grid-cols-[minmax(0,1fr)] content-start gap-4 px-4 py-4">
           <Workbench />
@@ -203,6 +205,27 @@ function StorageNotice() {
   return (
     <div role="status" className="border-b bg-warning-muted px-4 py-2 text-center text-xs text-warning-foreground">
       This browser blocks site storage, so your workspace is kept only until you close this tab. Use Export to keep a copy.
+    </div>
+  );
+}
+
+/** One workspace is stored per browser, so two tabs cannot both keep theirs. */
+function OtherTabNotice() {
+  const controller = useController();
+  const savedElsewhere = usePlayground((state) => state.savedElsewhere);
+  if (!savedElsewhere) return null;
+  return (
+    <div
+      role="alert"
+      className="flex flex-wrap items-center justify-center gap-2 border-b bg-warning-muted px-4 py-2 text-xs text-warning-foreground"
+    >
+      Another tab saved a different workspace. Changes here are not saved until you choose one.
+      <Button size="sm" variant="outline" onClick={() => window.location.reload()}>
+        Load that one
+      </Button>
+      <Button size="sm" variant="outline" onClick={() => void controller.keepThisWorkspace()}>
+        Keep this one
+      </Button>
     </div>
   );
 }
