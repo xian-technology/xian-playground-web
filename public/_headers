@@ -1,5 +1,6 @@
 # Response headers for static hosts that read this file (Netlify,
 # Cloudflare Pages). Other hosts: see README "Hosting".
+# The build replaces INLINE_SCRIPTS with the hashes of the scripts in its pages.
 /_next/static/*
   Cache-Control: public, max-age=31536000, immutable
 
@@ -7,5 +8,6 @@
   Content-Type: application/wasm
 
 /*
+  Content-Security-Policy: default-src 'self'; script-src 'self' 'wasm-unsafe-eval' INLINE_SCRIPTS; img-src 'self' data:; font-src 'self' data:; style-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'
   X-Content-Type-Options: nosniff
   Referrer-Policy: no-referrer

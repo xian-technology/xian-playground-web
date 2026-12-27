@@ -6,7 +6,7 @@
   "license": "MIT",
   "scripts": {
     "dev": "next dev --webpack",
-    "build": "next build --webpack",
+    "build": "next build --webpack && node scripts/headers.mjs",
     "serve": "node scripts/serve-static.mjs out",
     "lint": "eslint .",
     "typecheck": "next typegen && tsc --noEmit",

@@ -1,10 +1,11 @@
 // Minimal static file server for the exported app (`out/`), used by the
 // Playwright suite and for local previews. Serves `.wasm` with the
 // `application/wasm` type that streaming WebAssembly compilation requires,
-// and the cache headers a production host should send.
-import { createReadStream, statSync } from "node:fs";
+// and the headers a production host should send.
+import { createReadStream, readFileSync, statSync } from "node:fs";
 import { createServer } from "node:http";
 import { extname, join, normalize, resolve, sep } from "node:path";
+import { pageHeaders } from "./headers.mjs";
 
 const root = resolve(process.argv[2] ?? "out");
 const port = Number(process.env.PORT ?? 3210);
@@ -23,6 +24,9 @@ const TYPES = {
   ".ttf": "font/ttf",
   ".woff2": "font/woff2",
 };
+
+/** The security headers of the build, as its host sends them. */
+const security = Object.fromEntries(pageHeaders(readFileSync(join(root, "_headers"), "utf8")));
 
 function resolveFile(decodedPath) {
   const clean = normalize(decodedPath);
@@ -54,7 +58,7 @@ createServer((req, res) => {
   res.writeHead(file ? 200 : 404, {
     "Content-Type": TYPES[extname(target)] ?? "application/octet-stream",
     "Cache-Control": immutable ? "public, max-age=31536000, immutable" : "no-cache",
-    "X-Content-Type-Options": "nosniff",
+    ...security,
   });
   createReadStream(target).pipe(res);
 }).listen(port, host, () => {

@@ -74,11 +74,12 @@ so that nothing gets lost silently.
 
 - serve `.wasm` as `application/wasm`, which streaming compilation needs
 - cache `/_next/static/*` (content-hashed) as `public, max-age=31536000, immutable`
-- allow `'wasm-unsafe-eval'` in the Content-Security-Policy `script-src`, and workers from
-  `'self'`
+- send the security headers, so that the page runs only its own scripts and no other site
+  can put it into a frame
 
-`public/_headers` carries these rules for hosts that read it, such as Netlify and
-Cloudflare Pages.
+The build writes these rules to `out/_headers`, which Netlify and Cloudflare Pages read,
+and to `nginx.conf` for nginx. Both come from `public/_headers` and hold the hashes of the
+scripts in this build, so publish them together with it. `npm run serve` sends them too.
 
 ## Updating the Runtime
 

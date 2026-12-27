@@ -2,6 +2,7 @@
 /node_modules
 /.next/
 /out/
+/nginx.conf
 *.tsbuildinfo
 next-env.d.ts
 npm-debug.log*

@@ -1,0 +1,43 @@
+// Security headers of the exported app. `public/_headers` is their only source; Next.js
+// writes scripts into its pages that differ with every build, so their hashes come last.
+import { createHash } from "node:crypto";
+import { globSync, readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { pathToFileURL } from "node:url";
+
+/** The headers that `_headers` gives every page, as [name, value]. */
+export function pageHeaders(source) {
+  const everyPage = source.split(/^(?=\/)/m).find((section) => section.startsWith("/*\n")) ?? "";
+  return [...everyPage.matchAll(/^ {2}([\w-]+): (.+)$/gm)].map(([, name, value]) => [name, value]);
+}
+
+/** Allows exactly the scripts that `pages` contain. */
+export function allowInlineScripts(source, pages) {
+  const scripts = pages.flatMap((html) => [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map(([, script]) => script));
+  const hashes = new Set(scripts.map((script) => `'sha256-${createHash("sha256").update(script).digest("base64")}'`));
+  return source.replace(/^(?!#)(.*)INLINE_SCRIPTS/m, (_, before) => before + [...hashes].join(" "));
+}
+
+/** The same headers for nginx, to include in the `server` block that serves `out/`. */
+export function nginxConf(source) {
+  return `# Made by the build. Goes into the \`server\` block that serves out/.
+# A \`location\` with an \`add_header\` of its own drops all of these.
+${pageHeaders(source).map(([name, value]) => `add_header ${name} "${value}" always;`).join("\n")}
+
+error_page 404 /404.html;
+location / {
+  try_files $uri $uri.html $uri/ =404;
+}
+location /_next/static/ {
+  expires 1y;
+}
+`;
+}
+
+if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
+  const file = join("out", "_headers");
+  const pages = globSync("out/**/*.html").map((path) => readFileSync(path, "utf8"));
+  const headers = allowInlineScripts(readFileSync(file, "utf8"), pages);
+  writeFileSync(file, headers);
+  writeFileSync("nginx.conf", nginxConf(headers));
+}

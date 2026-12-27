@@ -30,6 +30,7 @@ it("rejects malformed URI escapes without stopping the static preview", async ()
   const root = await mkdtemp(join(tmpdir(), "xian-static-preview-"));
   await writeFile(join(root, "index.html"), "preview");
   await writeFile(join(root, "404.html"), "not found");
+  await writeFile(join(root, "_headers"), "/*\n  X-Content-Type-Options: nosniff\n");
   const port = await unusedPort();
   // Normal shutdown lets Node's child-process coverage flush the HTTP handler.
   const shutdown = "data:text/javascript,process.on('SIGTERM',()=>process.exit(0))";
@@ -43,7 +44,7 @@ it("rejects malformed URI escapes without stopping the static preview", async ()
       once(child, "exit").then(() => { throw new Error("Static preview failed to start."); }),
     ]);
     expect((await request(port, "/")).statusCode).toBe(200);
-    expect((await request(port, "/index.html")).statusCode).toBe(200);
+    expect((await request(port, "/index.html")).headers["x-content-type-options"]).toBe("nosniff");
     expect((await request(port, "/missing")).statusCode).toBe(404);
     expect((await request(port, "/%E0%A4")).statusCode).toBe(400);
     expect((await request(port, "/")).statusCode).toBe(200);
