@@ -13,13 +13,13 @@ const entries = [
 
 describe("buildStateDocument", () => {
   it("groups keys by contract, sorted, hiding protected keys by default", () => {
-    expect(stringifyJson(buildStateDocument(entries, false))).toBe(
+    expect(stringifyJson(buildStateDocument(groupState(entries, false)))).toBe(
       '{"con_a":{"balances:alice":{"__fixed__":"1.5"},"balances:bob":5},"con_b":{"v":"x"}}',
     );
   });
 
   it("includes protected keys when asked", () => {
-    const doc = stringifyJson(buildStateDocument(entries, true));
+    const doc = stringifyJson(buildStateDocument(groupState(entries, true)));
     expect(doc).toContain('"__code__":"source"');
     expect(doc).toContain('"submission"');
   });

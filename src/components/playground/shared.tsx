@@ -109,3 +109,16 @@ export function EmptyState({ icon: Icon, title, description, children }: { icon:
     </Empty>
   );
 }
+
+/** Most rows of one list on the page. A contract can write 300,000 keys, and a row costs about 40 KB of memory. */
+export const MAX_ROWS = 300;
+
+/** Says that a list is cut off, when it is. */
+export function MoreRows({ total, of, hint = "" }: { total: number; of: string; hint?: string }) {
+  if (total <= MAX_ROWS) return null;
+  return (
+    <p className="px-4 py-2 text-xs text-muted-foreground">
+      Showing {MAX_ROWS} of {total.toLocaleString("en-US")} {of}.{hint}
+    </p>
+  );
+}

@@ -9,6 +9,7 @@ import type { RunRecord } from "@/lib/playground/controller";
 import { describeWire, formatInline } from "@/lib/values/display";
 
 import { SectionLabel } from "./panel";
+import { MAX_ROWS, MoreRows } from "./shared";
 import { WireValue } from "./wire-value";
 
 /** The outcome of the last deploy or call: status, value or error, chi, writes and events. */
@@ -99,7 +100,7 @@ function WritesList({ writes }: { writes: StateWrite[] }) {
     <div className="grid gap-1">
       <SectionLabel>State changes · {writes.length}</SectionLabel>
       <ul className="grid gap-1 rounded-md border bg-code px-3 py-2">
-        {writes.map((write) => (
+        {writes.slice(0, MAX_ROWS).map((write) => (
           <li key={write.key} className="flex min-w-0 flex-wrap items-baseline gap-x-2 text-xs">
             <code className="font-mono text-muted-foreground">{write.key}</code>
             <span aria-hidden className="text-muted-foreground">
@@ -109,6 +110,7 @@ function WritesList({ writes }: { writes: StateWrite[] }) {
           </li>
         ))}
       </ul>
+      <MoreRows total={writes.length} of="state changes" />
     </div>
   );
 }
@@ -118,7 +120,7 @@ function EventsList({ events }: { events: EmittedEvent[] }) {
     <div className="grid gap-1">
       <SectionLabel>Events · {events.length}</SectionLabel>
       <ul className="grid gap-1.5 rounded-md border bg-code px-3 py-2">
-        {events.map((event, index) => (
+        {events.slice(0, MAX_ROWS).map((event, index) => (
           <li key={`${event.event}-${index}`} className="grid gap-0.5 text-xs">
             <span>
               <span className="font-medium">{event.event}</span> <span className="text-muted-foreground">from {event.contract}</span>
@@ -129,6 +131,7 @@ function EventsList({ events }: { events: EmittedEvent[] }) {
           </li>
         ))}
       </ul>
+      <MoreRows total={events.length} of="events" />
     </div>
   );
 }

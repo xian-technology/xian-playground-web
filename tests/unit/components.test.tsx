@@ -8,6 +8,7 @@ import { DeployStatus, NameField, ProblemsList, ProblemSummary } from "@/compone
 import { KwargsForm } from "@/components/playground/kwargs-form";
 import { MaximizeContext, Panel } from "@/components/playground/panel";
 import { ResultView } from "@/components/playground/result-view";
+import { MAX_ROWS } from "@/components/playground/shared";
 import { useKwargs } from "@/components/playground/use-kwargs";
 import { WireValue } from "@/components/playground/wire-value";
 import type { ContractMethod } from "@xian-tech/types/contract-arguments";
@@ -159,6 +160,16 @@ describe("ResultView", () => {
     expect(screen.getByText("9007199254740993")).toBeTruthy();
     expect(screen.getByText("deleted")).toBeTruthy();
     expect(screen.getByText("Moved")).toBeTruthy();
+  });
+
+  it("shows the first of very many writes and events, and how many there are", async () => {
+    const writes = Array.from({ length: 5000 }, (_, i) => ({ key: `con_a.v:${i}`, value: "1" }));
+    const events = writes.map(({ key }) => ({ contract: "con_a", event: key, signer: '"a"', caller: '"a"', dataIndexed: "{}", data: "{}" }));
+    const { container } = renderWith(await startController(), <ResultView run={run({ writes, events })} />);
+    expect(container.querySelectorAll("li")).toHaveLength(2 * MAX_ROWS);
+    expect(screen.getByText("State changes · 5000")).toBeTruthy();
+    expect(screen.getByText(`Showing ${MAX_ROWS} of 5,000 state changes.`)).toBeTruthy();
+    expect(screen.getByText(`Showing ${MAX_ROWS} of 5,000 events.`)).toBeTruthy();
   });
 
   it("shows failures, refusals and unmetered runs", async () => {

@@ -9,12 +9,12 @@ import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import type { StateEntry } from "@/lib/engine/types";
-import { buildStateDocument, groupState, type StateGroup } from "@/lib/playground/state-doc";
+import { buildStateDocument, firstEntries, groupState, type StateGroup } from "@/lib/playground/state-doc";
 import { stringifyJson } from "@xian-tech/types/contract-arguments";
 
 import { useController, usePlayground } from "./context";
 import { Panel } from "./panel";
-import { EmptyState } from "./shared";
+import { EmptyState, MAX_ROWS, MoreRows } from "./shared";
 import { WireValue } from "./wire-value";
 
 type View = "tree" | "json";
@@ -111,15 +111,26 @@ function StateBody({ entries, showProtected, view, filter }: { entries: StateEnt
   if (groups.length === 0) {
     return <EmptyState icon={Database} title="No state yet" description="Deploy a contract or run a function; the keys it stores show up here." />;
   }
-  if (view === "json") {
-    return <pre className="p-4 font-mono text-[0.8rem] break-all whitespace-pre-wrap">{stringifyJson(buildStateDocument(entries, showProtected), 2)}</pre>;
-  }
-  const filtered = filterGroups(groups, filter);
-  if (filtered.length === 0) return <p className="p-4 text-sm text-muted-foreground">No keys match “{filter}”.</p>;
-  return <StateTable groups={filtered} />;
+  const matching = view === "json" ? groups : filterGroups(groups, filter);
+  if (matching.length === 0) return <p className="p-4 text-sm text-muted-foreground">No keys match “{filter}”.</p>;
+  const shown = firstEntries(matching, MAX_ROWS);
+  return (
+    <>
+      {view === "json" ? (
+        <pre className="p-4 font-mono text-[0.8rem] break-all whitespace-pre-wrap">{stringifyJson(buildStateDocument(shown), 2)}</pre>
+      ) : (
+        <StateTable groups={shown} sizes={new Map(matching.map(({ contract, entries }) => [contract, entries.length]))} />
+      )}
+      <MoreRows
+        total={matching.reduce((sum, group) => sum + group.entries.length, 0)}
+        of="keys"
+        hint={view === "json" ? " Edit state shows all of them." : " Filter to find the others."}
+      />
+    </>
+  );
 }
 
-function StateTable({ groups }: { groups: StateGroup[] }) {
+function StateTable({ groups, sizes }: { groups: StateGroup[]; sizes: Map<string, number> }) {
   return (
     <div className="divide-y">
       {groups.map((group) => (
@@ -127,7 +138,7 @@ function StateTable({ groups }: { groups: StateGroup[] }) {
           <h3 className="sticky top-0 z-10 bg-card/95 px-4 py-1.5 font-mono text-xs font-semibold backdrop-blur">
             {group.contract}
             <span className="ml-2 font-sans font-normal text-muted-foreground">
-              {group.entries.length} {group.entries.length === 1 ? "key" : "keys"}
+              {sizes.get(group.contract)} {sizes.get(group.contract) === 1 ? "key" : "keys"}
             </span>
           </h3>
           <dl className="grid grid-cols-[minmax(6rem,auto)_1fr] gap-x-4 gap-y-1 px-4 pb-2 text-xs">
@@ -177,7 +188,7 @@ function StateFooter({ entries, draft, onDraft }: { entries: StateEntry[]; draft
             </Button>
           </>
         ) : (
-          <Button variant="outline" size="sm" disabled={busy !== null} onClick={() => onDraft(stringifyJson(buildStateDocument(entries, false), 2))}>
+          <Button variant="outline" size="sm" disabled={busy !== null} onClick={() => onDraft(stringifyJson(buildStateDocument(groupState(entries, false)), 2))}>
             <Pencil />
             Edit state
           </Button>

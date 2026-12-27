@@ -46,10 +46,20 @@ export function groupState(
     .map(([contract, items]) => ({ contract, entries: items.sort((a, b) => byText(a.key, b.key)) }));
 }
 
+/** The first `limit` entries of all groups together. */
+export function firstEntries(groups: StateGroup[], limit: number): StateGroup[] {
+  let left = limit;
+  return groups.flatMap(({ contract, entries }) => {
+    const shown = entries.slice(0, left);
+    left -= shown.length;
+    return shown.length ? [{ contract, entries: shown }] : [];
+  });
+}
+
 /** The JSON document of the state panel (old playground: sorted, public keys only). */
-export function buildStateDocument(entries: StateEntry[], showProtected: boolean): JsonNode {
+export function buildStateDocument(groups: StateGroup[]): JsonNode {
   return json.obj(
-    groupState(entries, showProtected).map(({ contract, entries: items }) => [
+    groups.map(({ contract, entries: items }) => [
       contract,
       json.obj(items.map(({ key, value }) => [key, parseOrString(value)])),
     ]),

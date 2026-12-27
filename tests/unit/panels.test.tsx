@@ -53,6 +53,7 @@ const { EditorPanel } = await import("@/components/playground/editor-panel");
 const { EnvironmentSection } = await import("@/components/playground/environment-section");
 const { ExecutePanel } = await import("@/components/playground/execute-panel");
 const { InspectPanel } = await import("@/components/playground/inspect-panel");
+const { MAX_ROWS } = await import("@/components/playground/shared");
 const { StatePanel } = await import("@/components/playground/state-panel");
 
 beforeAll(installDomShims);
@@ -100,6 +101,25 @@ describe("ExecutePanel", () => {
 });
 
 describe("StatePanel", () => {
+  it("shows the first keys of a large state, and the filter finds the others", async () => {
+    // Every row costs memory: 300,000 keys took more than 7 GB and the tab died.
+    const engine = new MemoryEngine();
+    for (let i = 0; i < 5000; i++) engine.store.set(`con_demo_token.v:${String(i).padStart(4, "0")}`, "1");
+    const controller = await startController(engine);
+    const { container } = renderWith(controller, <StatePanel />);
+    expect(container.querySelectorAll("dt")).toHaveLength(MAX_ROWS);
+    expect(screen.getByText(`Showing ${MAX_ROWS} of 5,000 keys. Filter to find the others.`)).toBeTruthy();
+    expect(screen.getByText("5000 keys")).toBeTruthy();
+    fireEvent.change(screen.getByLabelText("Filter keys"), { target: { value: "v:4999" } });
+    expect(screen.getByTitle("v:4999")).toBeTruthy();
+    expect(screen.queryByText(/^Showing/)).toBeNull();
+    fireEvent.change(screen.getByLabelText("Filter keys"), { target: { value: "" } });
+    fireEvent.click(screen.getByRole("radio", { name: "JSON" }));
+    expect(container.querySelector("pre")!.textContent!.match(/"v:/g)).toHaveLength(MAX_ROWS);
+    fireEvent.click(screen.getByRole("button", { name: "Edit state" }));
+    expect(screen.getByLabelText<HTMLTextAreaElement>("State as JSON").value.match(/"v:/g)).toHaveLength(5000);
+  });
+
   it("lists keys per contract, filters them and shows raw JSON", async () => {
     const { controller } = await deployed();
     renderWith(controller, <StatePanel />);
