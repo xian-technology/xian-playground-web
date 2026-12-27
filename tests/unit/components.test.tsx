@@ -170,6 +170,9 @@ describe("ResultView", () => {
     expect(screen.getByText("State changes · 5000")).toBeTruthy();
     expect(screen.getByText(`Showing ${MAX_ROWS} of 5,000 state changes.`)).toBeTruthy();
     expect(screen.getByText(`Showing ${MAX_ROWS} of 5,000 events.`)).toBeTruthy();
+    cleanup();
+    renderWith(await startController(), <ResultView run={run({ writes: writes.slice(0, MAX_ROWS) })} />);
+    expect(screen.queryByText(/^Showing/)).toBeNull();
   });
 
   it("shows failures, refusals and unmetered runs", async () => {
