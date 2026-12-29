@@ -21,3 +21,11 @@ it("gives nginx the same headers", () => {
   expect(headers.map(([name]) => name)).toEqual(["Content-Security-Policy", "X-Content-Type-Options", "Referrer-Policy"]);
   expect(nginxConf(built).match(/^add_header .*$/gm)).toEqual(headers.map(([name, value]) => `add_header ${name} "${value}" always;`));
 });
+
+it("lets browsers keep the build's files from nginx for good, under the same headers", () => {
+  const [, location] = nginxConf(built).match(/^location \/_next\/static\/ \{\n([\s\S]*?)^\}/m)!;
+  expect(location!.trimEnd().split("\n")).toEqual([
+    '  add_header Cache-Control "public, max-age=31536000, immutable";',
+    ...pageHeaders(built).map(([name, value]) => `  add_header ${name} "${value}" always;`),
+  ]);
+});

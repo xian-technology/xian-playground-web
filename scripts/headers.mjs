@@ -5,10 +5,10 @@ import { globSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 
-/** The headers that `_headers` gives every page, as [name, value]. */
-export function pageHeaders(source) {
-  const everyPage = source.split(/^(?=\/)/m).find((section) => section.startsWith("/*\n")) ?? "";
-  return [...everyPage.matchAll(/^ {2}([\w-]+): (.+)$/gm)].map(([, name, value]) => [name, value]);
+/** The headers that `_headers` lists for a path, as [name, value]; without one, those of every page. */
+export function pageHeaders(source, path = "/*") {
+  const section = source.split(/^(?=\/)/m).find((part) => part.startsWith(`${path}\n`)) ?? "";
+  return [...section.matchAll(/^ {2}([\w-]+): (.+)$/gm)].map(([, name, value]) => [name, value]);
 }
 
 /** Allows exactly the scripts that `pages` contain. */
@@ -20,16 +20,19 @@ export function allowInlineScripts(source, pages) {
 
 /** The same headers for nginx, to include in the `server` block that serves `out/`. */
 export function nginxConf(source) {
+  const security = pageHeaders(source).map(([name, value]) => `add_header ${name} "${value}" always;`);
+  // Without `always`, so that a missing file is not cached for a year.
+  const caching = pageHeaders(source, "/_next/static/*").map(([name, value]) => `add_header ${name} "${value}";`);
   return `# Made by the build. Goes into the \`server\` block that serves out/.
-# A \`location\` with an \`add_header\` of its own drops all of these.
-${pageHeaders(source).map(([name, value]) => `add_header ${name} "${value}" always;`).join("\n")}
+# A \`location\` with an \`add_header\` of its own drops all of these and has to repeat them.
+${security.join("\n")}
 
 error_page 404 /404.html;
 location / {
   try_files $uri $uri.html $uri/ =404;
 }
 location /_next/static/ {
-  expires 1y;
+  ${[...caching, ...security].join("\n  ")}
 }
 `;
 }
