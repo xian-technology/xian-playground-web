@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { act, cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { Profiler } from "react";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 
 import { CONSTRUCTOR_SOURCE, FLOAT_SOURCE } from "./fixtures/compiler-fixtures";
@@ -260,6 +261,23 @@ describe("EditorPanel", () => {
     const problems = await screen.findByRole("list", { name: "Compiler problems" });
     expect(problems.textContent).toContain("Compiler check failed.");
     expect(screen.queryByText("Checking…")).toBeNull();
+  });
+
+  it("accepts the keyboard shortcut as soon as Deploy becomes available", async () => {
+    const controller = await startController(new MemoryEngine(TOKEN_IR));
+    const deploy = vi.spyOn(controller, "deploy");
+    let pressed = false;
+    // Press on the first frame that offers deployment, without a timer or another render.
+    const onRender = () => {
+      if (pressed || !screen.queryByText("No problems")) return;
+      pressed = true;
+      screen.getByLabelText("code").dispatchEvent(new KeyboardEvent("keydown", {
+        key: "Enter", ctrlKey: true, bubbles: true,
+      }));
+    };
+    renderWith(controller, <Profiler id="editor" onRender={onRender}><EditorPanel /></Profiler>);
+    await waitFor(() => expect(pressed).toBe(true));
+    expect(deploy).toHaveBeenCalledExactlyOnceWith("{}");
   });
 
   it("deploys plain code with Cmd/Ctrl+Enter from the editor and shows a failed deploy", async () => {

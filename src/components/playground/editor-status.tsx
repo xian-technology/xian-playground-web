@@ -1,7 +1,7 @@
 "use client";
 
 import { ChevronDown, CircleAlert, CircleCheck, Loader2, Rocket, ScanSearch, TriangleAlert } from "lucide-react";
-import { useCallback, useEffect, useId, type ReactNode } from "react";
+import { useCallback, useId, useLayoutEffect, type ReactNode } from "react";
 import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
@@ -178,7 +178,8 @@ export function Collapsible({ open, onToggle, label, children }: { open: boolean
 
 /** Cmd/Ctrl+Enter inside `container` (the code editor) runs `action`. */
 export function useModEnterWithin(container: string, action: () => void): void {
-  useEffect(() => {
+  // Keep the shortcut in sync with the button as soon as its disabled state changes.
+  useLayoutEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       const modEnter = (event.metaKey || event.ctrlKey) && event.key === "Enter";
       if (!modEnter || !(event.target as Element | null)?.closest?.(container)) return;
