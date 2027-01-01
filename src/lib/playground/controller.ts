@@ -167,15 +167,25 @@ export class PlaygroundController {
 
   /** Recover from a saved workspace that cannot be loaded: forget it and start over. */
   async startFresh(): Promise<void> {
+    if (this.current.busy) return;
+    this.set({ busy: "workspace" });
     this.cancelSave();
     this.checkpoint = null;
-    await this.deps.store.clear();
-    await this.deps.engine.reset();
-    const doc = defaultWorkspace();
-    this.checkpoint = chainCheckpoint(doc, null);
-    this.set({ doc, ui: defaultUiPrefs(), log: [], lastRun: null, loadError: null });
-    await this.refresh();
-    this.set({ phase: "ready", engine: "ready" });
+    try {
+      await this.deps.engine.reset();
+      await this.refresh();
+      const savedElsewhere = (await this.deps.store.clear()) === "elsewhere";
+      const doc = defaultWorkspace();
+      this.checkpoint = chainCheckpoint(doc, null);
+      this.set({
+        doc, ui: defaultUiPrefs(), log: [], lastRun: null, loadError: null,
+        phase: "ready", engine: "ready", savedElsewhere, storageAvailable: this.deps.store.available(),
+      });
+    } catch (error) {
+      this.set({ phase: "failed", loadError: errorMessage(error) });
+    } finally {
+      this.set({ busy: null });
+    }
   }
 
   private async refresh(): Promise<void> {

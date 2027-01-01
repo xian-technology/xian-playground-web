@@ -1,9 +1,10 @@
+import "fake-indexeddb/auto";
 import { describe, expect, it } from "vitest";
 
 import type { CallRequest, DeployRequest, ExecutionOutcome, PlaygroundEngine, StateEntry, StateWrite } from "@/lib/engine/types";
 import { PlaygroundController, type Notify } from "@/lib/playground/controller";
 import { defaultWorkspace, type WorkspaceDoc } from "@/lib/workspace/model";
-import type { LocalWorkspace, SaveOutcome, WorkspaceStore } from "@/lib/workspace/persistence";
+import { createWorkspaceStore, defaultUiPrefs, type LocalWorkspace, type SaveOutcome, type WorkspaceStore } from "@/lib/workspace/persistence";
 
 const IR = JSON.stringify({ functions: [{ name: "transfer", visibility: "export", docstring: null, parameters: [] }] });
 
@@ -406,6 +407,41 @@ describe("PlaygroundController", () => {
     await controller.keepThisWorkspace();
     expect(controller.getState().savedElsewhere).toBe(false);
     expect(overwrites).toEqual([false, true]);
+  });
+
+  it("keeps another tab’s recovered workspace when starting fresh after a failed load", async () => {
+    const store = createWorkspaceStore("two-tabs-recovering");
+    await store.save({ doc: defaultWorkspace(), ui: defaultUiPrefs(), log: [], snapshot: "broken" });
+    const first = new PlaygroundController({ engine: new ToyEngine(), store, notify: () => {} });
+    await first.init();
+    expect(first.getState().phase).toBe("failed");
+
+    const other = createWorkspaceStore("two-tabs-recovering");
+    const recovered = (await other.load())!;
+    recovered.doc.editor.code = "other tab’s edits";
+    recovered.snapshot = "[]";
+    expect(await other.save(recovered)).toBe("saved");
+    await first.startFresh();
+
+    expect(await other.load()).toEqual(recovered);
+    expect(first.getState()).toMatchObject({ phase: "ready", savedElsewhere: true });
+    await first.keepThisWorkspace();
+    expect(first.getState().savedElsewhere).toBe(false);
+    expect((await other.load())?.doc).toEqual(defaultWorkspace());
+  });
+
+  it("can retry recovery without losing the saved draft when resetting the VM fails", async () => {
+    const saved = { doc: defaultWorkspace(), ui: defaultUiPrefs(), log: [], snapshot: "broken" };
+    const { controller, engine, store } = await setup(saved);
+    const reset = engine.reset.bind(engine);
+    engine.reset = async () => { throw new Error("worker unavailable"); };
+    await controller.startFresh();
+    expect(controller.getState()).toMatchObject({ phase: "failed", loadError: "worker unavailable" });
+    expect(store.saved).toEqual(saved);
+    engine.reset = reset;
+    await controller.startFresh();
+    expect(controller.getState().phase).toBe("ready");
+    expect(store.saved).toBeNull();
   });
 
   it.each(["", "x"])("reports a start-up failure for an invalid snapshot (%j)", async (snapshot) => {

@@ -4,7 +4,7 @@
  * guarded and the playground keeps working in memory.
  */
 
-import { createStore, del, get, update, type UseStore } from "idb-keyval";
+import { createStore, get, update, type UseStore } from "idb-keyval";
 
 import type { LogEntry } from "./log";
 import { parseWorkspaceDoc, type WorkspaceDoc } from "./model";
@@ -33,7 +33,8 @@ export interface WorkspaceStore {
   load(): Promise<LocalWorkspace | null>;
   /** Leaves another tab's workspace alone unless `overwrite` is set. */
   save(workspace: LocalWorkspace, overwrite?: boolean): Promise<SaveOutcome>;
-  clear(): Promise<void>;
+  /** The same conflict check applies when discarding a broken snapshot. */
+  clear(): Promise<"elsewhere" | void>;
   /** False once the browser refused storage. */
   available(): boolean;
 }
@@ -68,6 +69,26 @@ export function createWorkspaceStore(databaseName = "xian-playground"): Workspac
       return fallback;
     }
   };
+  const write = (workspace?: LocalWorkspace, overwrite = false) =>
+    guard<SaveOutcome>(async () => {
+      let outcome: SaveOutcome = "saved";
+      // One transaction, so no other tab can save between the check and the write.
+      await update<StoredWorkspace | undefined>(
+        KEY,
+        (stored) => {
+          if (stored && !overwrite && !known.has(stored.mark)) {
+            outcome = "elsewhere";
+            return stored;
+          }
+          if (!workspace) return undefined;
+          const mark = `${Date.now()}-${Math.random()}`;
+          known.add(mark);
+          return { ...workspace, mark };
+        },
+        idb(),
+      );
+      return outcome;
+    }, "blocked");
   return {
     load: () =>
       guard(async () => {
@@ -75,26 +96,10 @@ export function createWorkspaceStore(databaseName = "xian-playground"): Workspac
         known.add(stored?.mark);
         return parseLocal(stored);
       }, null),
-    save: (workspace, overwrite = false) =>
-      guard<SaveOutcome>(async () => {
-        let outcome: SaveOutcome = "saved";
-        const mark = `${Date.now()}-${Math.random()}`;
-        // One transaction, so that no other tab can save between the check and the write.
-        await update<StoredWorkspace>(
-          KEY,
-          (stored) => {
-            if (stored && !overwrite && !known.has(stored.mark)) {
-              outcome = "elsewhere";
-              return stored;
-            }
-            known.add(mark);
-            return { ...workspace, mark };
-          },
-          idb(),
-        );
-        return outcome;
-      }, "blocked"),
-    clear: () => guard(() => del(KEY, idb()), undefined),
+    save: write,
+    clear: async () => {
+      if ((await write()) === "elsewhere") return "elsewhere";
+    },
     available: () => ok,
   };
 }
