@@ -99,9 +99,17 @@ describe("WorkerEngine", () => {
     expect(await engine.exportSnapshot()).toBe("deployed");
     const stopped = await engine.call(call("spin"));
     expect(stopped).toMatchObject({ ok: false, rejected: true, chiUsed: 0, error: expect.stringMatching(/^Stopped after 0.05 seconds/) });
+    expect(stopped.error).toContain("Turn on metering");
     expect(terminated).toEqual([0]);
     expect(engines[1]!.imported).toEqual(["deployed"]);
     expect((await engine.call(call("f"))).ok).toBe(true);
+  });
+
+  it("suggests a smaller budget when the worker times out with metering already on", async () => {
+    const engine = new WorkerEngine(spawnFake([], []), 50);
+    const stopped = await engine.call({ ...call("spin"), metering: { enabled: true, chiLimit: "" } });
+    expect(stopped.error).toContain("smaller chi budget");
+    expect(stopped.error).not.toContain("Turn on metering");
   });
 
   it("restarts the worker from the last snapshot when the VM crashes", async () => {

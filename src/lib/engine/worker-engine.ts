@@ -157,9 +157,10 @@ export class WorkerEngine implements PlaygroundEngine {
       if (error instanceof VmCrashError) return failedOutcome(error.message);
       if (!(error instanceof EngineTimeoutError)) throw error;
       await this.restart();
-      return failedOutcome(
-        `Stopped after ${this.timeoutMs / 1000} seconds without finishing. Turn on metering so the VM stops runaway code on its own.`,
-      );
+      const advice = request.metering.enabled
+        ? "Try a smaller chi budget so the VM can stop the call sooner."
+        : "Turn on metering so the VM can stop runaway code.";
+      return failedOutcome(`Stopped after ${this.timeoutMs / 1000} seconds without finishing. ${advice}`);
     } finally {
       clearTimeout(timer);
     }

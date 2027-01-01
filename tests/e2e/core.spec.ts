@@ -120,6 +120,8 @@ test("stops a runaway loop cleanly when metered", async ({ page }) => {
   await replaceCode(page, `${DEFAULT_CONTRACT}\n\n@export\ndef spin():\n    i = 0\n    while True:\n        i += 1\n`);
   await deploy(page);
   await expectDeployed(page, "con_demo_token");
+  // Exhaust the chi budget before the independent worker timeout, even on slow devices.
+  await setEnvironment(page, "Chi budget", "1000");
   await chooseFunction(page, "spin");
   const result = await run(page, {});
   await expect(result.getByText("Failed")).toBeVisible();
